@@ -1,0 +1,204 @@
+services/frontend/src/components/Feedback.tsx
+  s_165ae3ad0ffce5::t_a9c4ffbfddf8e5 1-57
+services/landing/tailwind.config.js
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-41
+services/frontend/src/pages/Login.tsx
+  s_165ae3ad0ffce5::t_a9c4ffbfddf8e5 1-10,14,17,19-21,23-25,31-33,39,41-57,59-62,65-84
+services/landing/src/pages/index.astro
+  s_165ae3ad0ffce5::t_d4fe9d3ddae6dd 68-69
+  s_165ae3ad0ffce5::t_056396c0677d7e 2-26,31-47,49-56,59-66,70-74,77,79-92,95-99,103-115,118-129,131,133-144,147-148
+package.json
+  s_165ae3ad0ffce5::t_f642c227395bef 12-15
+  s_165ae3ad0ffce5::t_aef9c92e2b3b84 21-26
+services/frontend/src/components/ui/tabs.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-17
+services/frontend/src/theme.css
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-30
+services/frontend/src/pages/Apps.tsx
+  s_165ae3ad0ffce5::t_79849ef25c227e 1-11,14-16,19-25,28-36,38,43-52,54-56,58-61,63-66,69-70,74-75,77-78,80,83-92,94-99,102-113,115-120,122-131,133-138,142-153,155,157-162,164-165
+  s_165ae3ad0ffce5::t_5b51a2f7699ef0 114,140-141,154,156
+  s_165ae3ad0ffce5::t_d34b7d8eae1349 12
+services/landing/src/components/SubmissionPreview.tsx
+  s_165ae3ad0ffce5::t_4161c53de4962f 1,12,17,42,44
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 2-11,13-16,18-41,43,45-71
+services/worker/migrations/0001_initial.sql
+  s_165ae3ad0ffce5::t_2baf19cc878a37 1-46
+services/frontend/src/components/ui/table.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-21
+services/backend/src/http/routes/submissions.ts
+  s_165ae3ad0ffce5::t_2baf19cc878a37 26
+  s_165ae3ad0ffce5::t_976242f24f1540 1,27
+services/frontend/components.json
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-21
+services/frontend/vite.config.js
+  s_165ae3ad0ffce5::t_32a219fc2befa9 1,9
+services/backend/src/http/middleware/auth.ts
+  s_165ae3ad0ffce5::t_976242f24f1540 9-12,14-19,21-27,29-30,32-33,36-44,46-57,59-60
+services/landing/postcss.config.cjs
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-6
+services/frontend/src/components/ui/alert-dialog.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-34
+services/worker/repositories.mjs
+  s_165ae3ad0ffce5::t_2baf19cc878a37 1-5,18-91,94-106,116,119,129-131,133-165,167-191
+  s_165ae3ad0ffce5::t_74fa7ab9785b84 92-93
+  s_165ae3ad0ffce5::t_d7ffabf555d9d0 6-17,107-115,117-118,120-128,132,166
+services/frontend/src/App.tsx
+  s_165ae3ad0ffce5::t_a9c4ffbfddf8e5 1-7,39,49-50
+services/landing/src/components/ui/button.tsx
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-39
+services/frontend/src/lib/utils.ts
+  s_165ae3ad0ffce5::t_d34b7d8eae1349 7-10
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-6
+services/frontend/src/pages/SchemaBuilder.tsx
+  s_165ae3ad0ffce5::t_79849ef25c227e 1-26,28-29,32-33,36,39-40,43-45,48-50,53-55,57,59-71,78-87,89-91,93-126,128-130,132-139,141-142
+services/landing/astro.config.mjs
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-2,7-14
+services/frontend/src/pages/AppDetail.tsx
+  s_165ae3ad0ffce5::t_f2ed7d41aedf76 84
+  s_165ae3ad0ffce5::t_d34b7d8eae1349 1-23,25-28,31-33,35-37,40-47,50-65,68-83,85-88,92-95
+  s_165ae3ad0ffce5::t_62735090264310 96
+services/frontend/src/components/ui/select.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-37
+services/frontend/vite.config.ts
+  s_165ae3ad0ffce5::t_32a219fc2befa9 1,9
+services/landing/src/components/Waitlist.tsx
+  s_165ae3ad0ffce5::t_4161c53de4962f 1,7,10,38,40
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 2-6,8-9,11-37,39,41-48
+services/frontend/src/components/ui/dialog.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-36
+services/landing/src/components/FAQ.tsx
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-30
+.gitignore
+  s_165ae3ad0ffce5::t_f2ed7d41aedf76 12-13
+  s_165ae3ad0ffce5::t_f642c227395bef 137-139
+wrangler.jsonc
+  s_165ae3ad0ffce5::t_f642c227395bef 1-7,17-23,33,38,42-44
+  s_165ae3ad0ffce5::t_f3f3a8ea3c7e12 8-11
+  s_165ae3ad0ffce5::t_ba4c81df1a708d 12-14
+  s_165ae3ad0ffce5::t_6dbe1c4d03507e 15-16,25,30-31
+  s_165ae3ad0ffce5::t_563ece82daf97e 24
+  s_165ae3ad0ffce5::t_d8bf6663d10996 26-29
+  s_165ae3ad0ffce5::t_c38e3f4b0ededc 32
+  s_165ae3ad0ffce5::t_98bd4e226c588f 34-37
+  s_165ae3ad0ffce5::t_0c0b6e3fbf89c5 39-41
+services/backend/src/http/server.ts
+  s_165ae3ad0ffce5::t_976242f24f1540 8-12,45-61
+services/frontend/index.html
+  s_165ae3ad0ffce5::t_a9c4ffbfddf8e5 6-7
+services/frontend/src/components/ui/button.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-39
+services/frontend/src/components/ui/input.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-22
+services/frontend/src/components/ui/card.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-22
+services/frontend/tsconfig.json
+  s_165ae3ad0ffce5::t_32a219fc2befa9 5-6
+services/backend/src/http/services.ts
+  s_165ae3ad0ffce5::t_976242f24f1540 1-13,15-17,19-21
+  s_165ae3ad0ffce5::t_95c5bb840f7203 18
+  s_165ae3ad0ffce5::t_ba996e494bb3d4 14
+services/landing/src/lib/utils.ts
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-6
+services/frontend/src/main.tsx
+  s_165ae3ad0ffce5::t_a9c4ffbfddf8e5 1-3,5
+README.md
+  s_165ae3ad0ffce5::t_a37f3f5600f606 186-187,189,191-193,195,197-199,201,203
+  s_165ae3ad0ffce5::t_ae814f530c90dc 61-62,188,190,194,196,200,202
+services/worker/index.mjs
+  s_165ae3ad0ffce5::t_449efb8ee42a78 65-66,81,88,155-157,159-160,164-173,175-177,186,188-189
+  s_165ae3ad0ffce5::t_95c5bb840f7203 2,98-150
+  s_165ae3ad0ffce5::t_aa2c097c9062ef 90,152,187
+  s_165ae3ad0ffce5::t_55f6b611f02674 47-57
+  s_165ae3ad0ffce5::t_e6516b17df555d 1
+  s_165ae3ad0ffce5::t_333dec2d45bc4d 3-5,44-46
+  s_165ae3ad0ffce5::t_2f7946147dd90f 58-60,62-64
+  s_165ae3ad0ffce5::t_e6af67b8d6445d 67-69,78-80
+  s_165ae3ad0ffce5::t_ca024e36c70b8b 82-87
+  s_165ae3ad0ffce5::t_7d92be58ac945a 89
+  s_165ae3ad0ffce5::t_1c1d6db3f27a2c 91-93,95-97
+  s_165ae3ad0ffce5::t_64866d07eaf248 151
+  s_165ae3ad0ffce5::t_4dd23f8f382e3b 153-154
+  s_165ae3ad0ffce5::t_c711afe58fb2de 158
+  s_165ae3ad0ffce5::t_43820f84df8db7 161-163
+  s_165ae3ad0ffce5::t_7d43dd352418b9 174
+  s_165ae3ad0ffce5::t_233a5896132ab7 178-180,183-185
+  s_165ae3ad0ffce5::t_0acbc3b6663c0b 6-43,61,70-77,94,181-182
+services/backend/src/http/routes/inbound.ts
+  s_165ae3ad0ffce5::t_a86f889140f9a8 1,209,215,240,274-280
+  s_165ae3ad0ffce5::t_976242f24f1540 2,9,16,86-87,99,110,117,126,137-145,148-149,159,167,169-172,174,184,199,221,245,287-288
+  s_165ae3ad0ffce5::t_2baf19cc878a37 47
+  s_165ae3ad0ffce5::t_95c5bb840f7203 48-49,216,241
+  s_165ae3ad0ffce5::t_e74cf67092a7ce 281
+  s_165ae3ad0ffce5::t_93cb5bfb3ec4cb 262
+services/backend/src/http/routes/apps.ts
+  s_165ae3ad0ffce5::t_976242f24f1540 1,27
+  s_165ae3ad0ffce5::t_2baf19cc878a37 26
+  s_165ae3ad0ffce5::t_4145a1d12c614c 30-34,79,148
+services/backend/src/http/routes/schema.ts
+  s_165ae3ad0ffce5::t_976242f24f1540 1,45
+  s_165ae3ad0ffce5::t_2baf19cc878a37 44
+services/frontend/tailwind.config.js
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-5,11-13,16-39,43
+services/backend/src/repositories/interfaces.ts
+  s_165ae3ad0ffce5::t_a86f889140f9a8 71-72,101,127
+services/landing/src/components/ui/input.tsx
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-11
+services/landing/components.json
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-21
+services/frontend/src/lib/api.ts
+  s_165ae3ad0ffce5::t_a9c4ffbfddf8e5 1-10,13-79,83-84,88,90,95-98,101-119
+services/landing/tsconfig.json
+  s_165ae3ad0ffce5::t_32a219fc2befa9 2-7
+services/frontend/src/components/ui/badge.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-6
+services/frontend/src/components/Logo.tsx
+  s_165ae3ad0ffce5::t_a9c4ffbfddf8e5 1-2,4,6-8,12,14,16
+services/landing/src/components/ui/accordion.tsx
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-21
+services/frontend/src/components/Layout.tsx
+  s_165ae3ad0ffce5::t_5b51a2f7699ef0 43
+  s_165ae3ad0ffce5::t_a9c4ffbfddf8e5 1,3-6,8,12-15,17-21,23-29,33-40,42,44-49
+services/landing/src/styles/global.css
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 1-44
+services/frontend/src/index.css
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-2,7-11,14-21,24-25
+services/frontend/src/pages/AppSettings.tsx
+  s_165ae3ad0ffce5::t_d4fe9d3ddae6dd 144
+  s_165ae3ad0ffce5::t_d34b7d8eae1349 1-143,145-224
+services/backend/src/http/routes/auth.ts
+  s_165ae3ad0ffce5::t_2baf19cc878a37 4
+  s_165ae3ad0ffce5::t_976242f24f1540 1,5-6
+services/frontend/src/components/ui/checkbox.tsx
+  s_165ae3ad0ffce5::t_1f21c1afe14f40 1-13
+services/frontend/src/pages/Submissions.tsx
+  s_165ae3ad0ffce5::t_7739bb1ad9fa88 57
+  s_165ae3ad0ffce5::t_d4fe9d3ddae6dd 71,73,298
+  s_165ae3ad0ffce5::t_1f90f9c84d00a4 1-23,25-29,31-32,35-44,47-50,53-56,58,60-68,72,74-78,80,85-87,89-91,94-96,98,101-102,106-110,113-116,118-121,123-142,146-150,152-162,164-172,175-177,180-187,189-191,193-213,216-219,221-227,229-230,235-237,239-269,272-279,282-290,293-297,299,301-306,309-321,323-361,364-374
+  s_165ae3ad0ffce5::t_e11d7b5e7df723 59
+package-lock.json
+  s_165ae3ad0ffce5::t_eda966d1cbd7d9 1-2142
+services/frontend/package-lock.json
+  s_165ae3ad0ffce5::t_ba37ccdd9b0e9d 11-21,25-27,776-840,922-1571,1994,2001,2012,2238-2258,2291,2312-2317,2485-2493,3010-3056,3089-3110,3292-3301,3339-3347,3432-3437,3483-3525
+services/frontend/package.json
+  s_165ae3ad0ffce5::t_933f045c2fa566 13-23,27-29
+services/landing/package-lock.json
+  s_165ae3ad0ffce5::t_5980c54355818e 11-43,99-118,137-296,298-300,307-309,315-336,338-340,343,352-413,415-417,420-421,865-891,1358-1386,1393-1440,1447-1747,2168-2208,2257-2281,2294-2313,2400-2406,2432-2438,2550-2586,2612-2636,2665-2710,2723-2752,2835-2846,2893-2898,3013-3018,3111-3117,3209-3214,3233-3242,3290-3298,3332-3371,3389-3401,3432-3445,3460-3478,3497-3509,3527-3539,3758-3786,3802-3811,3821-3833,3852-3861,3889-3904,3917-3940,3950-3969,3980-3991,4001-4009,4271-4280,4844-4870,4886-4897,4899-4901,4950-4958,4980-4999,5113-5119,5138-5220,5222-5223,5226-5230,5237-5277,5286,5289-5305,5308-5314,5347-5367,5374-5414,5594-5615,5677-5687,5732-5755,5765-5773,5866-5868,5871,5930-5975,6001-6135,6167-6179,6200-6206,6527-6563,7213-7218
+services/landing/package.json
+  s_165ae3ad0ffce5::t_dc8555a6a8796f 11-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ce25221ed41b6e129611200c6cc4894c07176bb1",
+  "prompts": {},
+  "sessions": {
+    "s_165ae3ad0ffce5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26955-3582-7bd2-ab16-06f02a111fbb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
