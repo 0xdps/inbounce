@@ -1,0 +1,35 @@
+services/landing/public/favicon.svg
+  s_791db0e769c297::t_be36476788d23a 3,9-11
+services/frontend/src/components/Logo.tsx
+  s_791db0e769c297::t_be36476788d23a 4
+services/landing/.astro/types.d.ts
+  s_165ae3ad0ffce5::t_056396c0677d7e 2
+services/landing/wrangler.jsonc
+  s_791db0e769c297::t_e45ad038f858a1 1-5
+services/landing/src/pages/index.astro
+  s_791db0e769c297::t_be36476788d23a 7,46,139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2244afbf7702a3759510560e1a5767cecb613734",
+  "prompts": {},
+  "sessions": {
+    "s_165ae3ad0ffce5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26955-3582-7bd2-ab16-06f02a111fbb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    },
+    "s_791db0e769c297": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d546a97a-5f0d-442f-a812-b3277e1bcae9",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
