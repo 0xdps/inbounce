@@ -1,8 +1,9 @@
+import type { RouteServices } from '../services.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { createSession, clearSession, verifyAdminKey, authHook } from '../middleware/auth.js';
-import logger from '../../core/logger.js';
 
-export async function registerAuthRoutes(server: FastifyInstance): Promise<void> {
+export function registerAuthRoutes(server: FastifyInstance, services: RouteServices): void {
+  const { createSession, clearSession, verifyAdminKey, authHook } = services.auth;
+  const { logger } = services;
   // POST /api/auth/login
   server.post<{ Body: { key: string } }>(
     '/api/auth/login',

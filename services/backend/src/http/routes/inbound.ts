@@ -1,21 +1,19 @@
+import type { ISubmissionRepository, UniqueFieldGroup } from '../../repositories/interfaces.js';
+import type { RouteServices } from '../services.js';
 import { randomUUID } from 'crypto';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import logger from '../../core/logger.js';
 import {
   getZodSchema,
   getAppMetadata,
-  initializeCacheResetTimer,
 } from '../../core/caches.js';
-import { SchemaField } from '../../core/schema-builder.js';
-import config from '../../core/config.js';
-import { appRepository, schemaRepository, submissionRepository, tableManager } from '../../repositories/index.js';
+import { buildZodSchema, getEmptySchema, SchemaField } from '../../core/schema-builder.js';
 
 const MAX_BODY_BYTES = 16 * 1024; // 16KB
 const MAX_FIELDS = 50;
 
 const PRIVATE_IP_RE = /^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|::1$|localhost)/;
 
-async function fetchGeo(ip: string, submissionId: string, slug: string): Promise<void> {
+async function fetchGeo(submissionRepository: ISubmissionRepository, ip: string, submissionId: string, slug: string): Promise<void> {
   if (!ip || PRIVATE_IP_RE.test(ip)) return;
   try {
     const ctrl = new AbortController();
@@ -46,10 +44,9 @@ async function fetchGeo(ip: string, submissionId: string, slug: string): Promise
   }
 }
 
-export async function registerInboundRoutes(server: FastifyInstance): Promise<void> {
-  // Initialize cache reset timer (hourly)
-  initializeCacheResetTimer(logger);
-
+export function registerInboundRoutes(server: FastifyInstance, services: RouteServices): void {
+  const { appRepository, schemaRepository, submissionRepository, tableManager, logger, debugInbound,
+    cacheInbound, atomicSubmissionChecks, background } = services;
   // Handle CORS preflight for the public endpoint
   server.options('/api/submit', async (_request, reply) => {
     const origin = _request.headers.origin;
@@ -86,8 +83,8 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
       // Extract and validate API key from Authorization header
       const authHeader = request.headers.authorization;
       if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        if (config.debugInbound) {
-          logger.warn({ authHeader }, 'Inbound: missing or invalid authorization header');
+        if (debugInbound) {
+          logger.warn('Inbound: missing or invalid authorization header');
           return reply.status(401).send({ ok: false, error: 'Missing API key' });
         }
         return reply.status(200).send({ ok: true });
@@ -99,7 +96,7 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
         // Body size guard — silently ok if too large
         const contentLength = parseInt(request.headers['content-length'] || '0', 10);
         if (contentLength > MAX_BODY_BYTES) {
-          if (config.debugInbound && contentLength > MAX_BODY_BYTES) {
+          if (debugInbound && contentLength > MAX_BODY_BYTES) {
             logger.warn({ contentLength }, 'Inbound: body too large, dropped');
             return reply.status(413).send({ ok: false, error: 'Body too large' });
           }
@@ -110,14 +107,14 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
 
         // Malformed / missing body — silently ok
         if (!body || typeof body !== 'object' || Array.isArray(body)) {
-          if (config.debugInbound && (!body || typeof body !== 'object' || Array.isArray(body))) {
+          if (debugInbound && (!body || typeof body !== 'object' || Array.isArray(body))) {
             logger.warn({ body }, 'Inbound: malformed or missing body');
             return reply.status(400).send({ ok: false, error: 'Malformed or missing body' });
           }
           return reply.status(200).send({ ok: true });
         }
         if (Object.keys(body).length > MAX_FIELDS) {
-          if (config.debugInbound && Object.keys(body).length > MAX_FIELDS) {
+          if (debugInbound && Object.keys(body).length > MAX_FIELDS) {
             logger.warn({ fieldCount: Object.keys(body).length }, 'Inbound: too many fields');
             return reply.status(400).send({ ok: false, error: 'Too many fields' });
           }
@@ -126,7 +123,7 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
 
         // Honeypot check — fake ok to confuse bots
         if ((body as Record<string, unknown>)._hp) {
-          if (config.debugInbound && (body as Record<string, unknown>)._hp) {
+          if (debugInbound && (body as Record<string, unknown>)._hp) {
             logger.info({ body }, 'Inbound: honeypot triggered');
             return reply.status(200).send({ ok: true, id: randomUUID(), debug: 'honeypot' });
           }
@@ -137,13 +134,19 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
         const { _hp, ...payload } = body as Record<string, unknown>;
 
         // Get app metadata (cached) — lookup by API key
-        const appMetadata = await getAppMetadata(api_key, async (key) => {
-          return appRepository.findByApiKey(key);
-        });
+        const app = cacheInbound
+          ? await getAppMetadata(api_key, (key) => appRepository.findByApiKey(key))
+          : await appRepository.findByApiKey(api_key);
+        const appMetadata = app && {
+          slug: app.slug,
+          allowed_origins: typeof app.allowed_origins === 'string'
+            ? JSON.parse(app.allowed_origins || '[]') as string[]
+            : app.allowed_origins,
+        };
 
         if (!appMetadata) {
-          if (config.debugInbound) {
-            logger.warn({ api_key }, 'Inbound: app not found');
+          if (debugInbound) {
+            logger.warn('Inbound: app not found');
             return reply.status(404).send({ ok: false, error: 'App not found' });
           }
           return reply.status(200).send({ ok: true });
@@ -153,7 +156,7 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
 
         // Per-app CORS origin check — silently ok (don't expose origin config)
         if (appMetadata.allowed_origins.length > 0 && origin && !appMetadata.allowed_origins.includes(origin)) {
-          if (config.debugInbound && appMetadata.allowed_origins.length > 0 && origin && !appMetadata.allowed_origins.includes(origin)) {
+          if (debugInbound && appMetadata.allowed_origins.length > 0 && origin && !appMetadata.allowed_origins.includes(origin)) {
             logger.warn({ origin, allowedOrigins: appMetadata.allowed_origins }, 'Inbound: origin not allowed');
             return reply.status(403).send({ ok: false, error: 'Origin not allowed' });
           }
@@ -161,17 +164,14 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
         }
 
         // Ensure app tables exist (idempotent)
-        await tableManager.ensureAppTables(slug);
+        await tableManager?.ensureAppTables(slug);
 
-        // Get schema (cached)
-        const zodSchema = await getZodSchema(slug, async () => {
-          return schemaRepository.findByAppSlug(slug) as unknown as Promise<SchemaField[]>;
-        });
-
-        // No schema yet — silently ok if no fields were defined
-        const fieldsArray = await schemaRepository.findByAppSlug(slug);
+        const fieldsArray = await schemaRepository.findByAppSlug(slug) as unknown as SchemaField[];
+        const zodSchema = cacheInbound
+          ? await getZodSchema(slug, async () => fieldsArray)
+          : fieldsArray.length ? buildZodSchema(fieldsArray) : getEmptySchema();
         if (fieldsArray.length === 0) {
-          if (config.debugInbound) {
+          if (debugInbound) {
             logger.warn({ slug }, 'Inbound: no schema fields');
             return reply.status(400).send({ ok: false, error: 'No schema fields' });
           }
@@ -181,7 +181,7 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
         // Validate with Zod — silently ok on failure
         const result = zodSchema.safeParse(payload);
         if (!result.success) {
-          if (config.debugInbound && !result.success) {
+          if (debugInbound && !result.success) {
             logger.warn({ issues: result.error.issues }, 'Inbound: schema validation failed');
             return reply.status(400).send({ ok: false, error: 'Schema validation failed', details: result.error.issues });
           }
@@ -196,7 +196,7 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
         if (idempotencyKey) {
           const existing = await submissionRepository.findByIdempotencyKey(slug, idempotencyKey);
           if (existing) {
-            if (config.debugInbound) {
+            if (debugInbound) {
               logger.info({ idempotencyKey, existingId: existing.id }, 'Inbound: idempotency key hit');
               return reply
                 .status(409)
@@ -206,16 +206,19 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
           }
         }
 
+        const uniqueGroups: UniqueFieldGroup[] = [];
         // Individual unique field checks — duplicates bump a counter
         for (const field of fieldsArray as unknown as SchemaField[]) {
           if (!field.unique || field.compound_key) continue;
           const value = validatedData[field.name];
           if (value === undefined) continue;
+          uniqueGroups.push([{ field: field.name, value: String(value) }]);
+          if (atomicSubmissionChecks) continue;
 
           const dupId = await submissionRepository.findUniqueFieldDuplicate(slug, field.name, String(value));
           if (dupId) {
             await submissionRepository.incrementDupCount(slug, dupId);
-            if (config.debugInbound) {
+            if (debugInbound) {
               logger.info({ field: field.name, value }, 'Inbound: unique field duplicate');
               return reply.status(409).send({ ok: false, error: 'Duplicate unique field', field: field.name, value });
             }
@@ -234,10 +237,12 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
           const present = groupFields.filter((f) => validatedData[f.name] !== undefined);
           if (present.length === 0) continue;
           const conditions = present.map((f) => ({ field: f.name, value: String(validatedData[f.name]) }));
+          uniqueGroups.push(conditions);
+          if (atomicSubmissionChecks) continue;
           const dupId = await submissionRepository.findCompoundUniqueDuplicate(slug, conditions);
           if (dupId) {
             await submissionRepository.incrementDupCount(slug, dupId);
-            if (config.debugInbound) {
+            if (debugInbound) {
               logger.info({ group: groupFields.map((f) => f.name), present }, 'Inbound: compound unique duplicate');
               return reply.status(409).send({
                 ok: false,
@@ -254,7 +259,7 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
         const id = randomUUID();
         const now = Math.floor(Date.now() / 1000);
 
-        await submissionRepository.insert(slug, {
+        const storedId = await submissionRepository.insert(slug, {
           id,
           data: JSON.stringify(validatedData),
           idempotency_key: idempotencyKey,
@@ -266,13 +271,21 @@ export async function registerInboundRoutes(server: FastifyInstance): Promise<vo
           dup_count: 0,
           last_seen_at: null,
           created_at: now,
-        });
+        }, uniqueGroups);
+
+        if (storedId === null) {
+          return debugInbound
+            ? reply.status(409).send({ ok: false, error: 'Duplicate submission' })
+            : reply.status(200).send({ ok: true });
+        }
+        if (storedId && storedId !== id) return reply.status(200).send({ ok: true, id: storedId });
 
         logger.info({ slug, submissionId: id }, 'Submission received');
         reply.status(200).send({ ok: true, id });
 
         // Fire-and-forget geo enrichment (doesn't block response)
-        fetchGeo(request.ip as string, id, slug);
+        const enrichment = fetchGeo(submissionRepository, request.ip, id, slug);
+        background?.(enrichment);
       } catch (err) {
         logger.error({ err }, 'Unhandled error in submission handler');
         reply.status(500).send({ ok: false, error: 'Internal server error' });

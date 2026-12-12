@@ -1,623 +1,377 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Trash2, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Loader, Inbox, Copy, Check, Search, X, Download } from 'lucide-react';
-import { api } from '../lib/api.js';
-import Select from '../components/Select.js';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Inbox, Search, Trash2 } from 'lucide-react';
+import { CopyButton, EmptyState, ErrorNotice, Loading } from '../components/Feedback';
+import { ConfirmDialog } from '../components/ui/alert-dialog';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
+import { Input } from '../components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
+import { api, type Distribution, type SchemaField, type Stats, type Submission } from '../lib/api';
 
-// ── Utilities ─────────────────────────────────────────────────────────────
+const LIMIT = 20;
+const EXPORT_LIMIT = 100;
+const DATE_RANGES = [
+  { value: 'all', label: 'All time' },
+  { value: 'today', label: 'Today' },
+  { value: '7', label: 'Last 7 days' },
+  { value: '30', label: 'Last 30 days' },
+];
+const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-function timeAgo(ts) {
-  const diff = Math.floor(Date.now() / 1000) - ts;
-  if (diff < 60)     return 'just now';
-  if (diff < 3600)   return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400)  return `${Math.floor(diff / 3600)}h ago`;
-  if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
-  return new Date(ts * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function timestampFor(range: string) {
+  if (range === 'all') return null;
+  const now = Math.floor(Date.now() / 1000);
+  return range === 'today' ? now - now % 86400 : now - Number(range) * 86400;
 }
 
-function fullDate(ts) {
-  return new Date(ts * 1000).toLocaleString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
+function displayDate(timestamp: number) {
+  return dateTime.format(timestamp * 1000);
+}
+
+function parseDevice(ua = '') {
+  if (!ua) return '';
+  const browser = [
+    [/Edg\/(\d+)/, 'Edge'], [/Chrome\/(\d+)/, 'Chrome'], [/Firefox\/(\d+)/, 'Firefox'], [/Version\/(\d+).*Safari/, 'Safari'],
+  ] as const;
+  const match = browser.map(([regex, name]) => ({ name, version: ua.match(regex)?.[1] })).find(({ version }) => version);
+  const platform = [
+    [/iPhone/, 'iOS'], [/iPad/, 'iPadOS'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS X/, 'macOS'], [/Linux/, 'Linux'],
+  ] as const;
+  return [match && `${match.name} ${match.version}`, platform.find(([regex]) => regex.test(ua))?.[1]].filter(Boolean).join(' · ');
+}
+
+function displayValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+function csvCell(value: unknown) {
+  if (value === null || value === undefined) return '';
+  let text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  if (typeof value === 'string' && (/^[\s]*[=+@-]/.test(text) || /^[\t\r\n]/.test(text))) text = "'" + text;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function ActivityChart({ daily }: { daily: Stats['daily'] }) {
+  const counts = new Map(daily.map(({ date, count }) => [date, count]));
+  const now = Date.now();
+  const days = Array.from({ length: 30 }, (_, index) => {
+    const day = new Date(now - (29 - index) * 86400000);
+    const date = day.toISOString().slice(0, 10);
+    return { date, label: shortDate.format(day), count: counts.get(date) ?? 0 };
   });
-}
+  const max = Math.max(1, ...days.map(({ count }) => count));
 
-function parseDevice(ua) {
-  if (!ua) return null;
-  let browser = 'Unknown';
-  if (/Edg\/(\d+)/.test(ua))                  browser = `Edge ${ua.match(/Edg\/(\d+)/)[1]}`;
-  else if (/Chrome\/(\d+)/.test(ua))           browser = `Chrome ${ua.match(/Chrome\/(\d+)/)[1]}`;
-  else if (/Firefox\/(\d+)/.test(ua))          browser = `Firefox ${ua.match(/Firefox\/(\d+)/)[1]}`;
-  else if (/Version\/[\d.]+.*Safari/.test(ua)) browser = 'Safari';
-  let os = null;
-  if (/iPhone/.test(ua))        os = 'iOS';
-  else if (/iPad/.test(ua))     os = 'iPadOS';
-  else if (/Android/.test(ua))  os = 'Android';
-  else if (/Windows/.test(ua))  os = 'Windows';
-  else if (/Mac OS X/.test(ua)) os = 'macOS';
-  else if (/Linux/.test(ua))    os = 'Linux';
-  return os ? `${browser} · ${os}` : browser;
-}
-
-// ── Activity Chart ─────────────────────────────────────────────────────────
-
-function ActivityChart({ daily }) {
-  const [tooltip, setTooltip] = useState(null);
-  const today = new Date();
-  const days = [];
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    const found = daily?.find(r => r.date === key);
-    days.push({ date: key, count: found ? Number(found.count) : 0 });
-  }
-  const max = Math.max(...days.map(d => d.count), 1);
   return (
-    <div className="relative">
-      {tooltip && (
-        <div
-          className="absolute bottom-full mb-2 z-10 pointer-events-none -translate-x-1/2 px-2 py-1 rounded-lg shadow-xl text-[11px] whitespace-nowrap"
-          style={{ left: `${tooltip.pct * 100}%`, background: '#1a1a2e', border: '1px solid rgba(139,92,246,0.25)' }}
-        >
-          <span className="text-text-muted">{tooltip.date}</span>
-          <span className="text-text-primary font-semibold ml-2">{tooltip.count}</span>
-        </div>
-      )}
-      <div className="flex items-end gap-px" style={{ height: 36 }}>
-        {days.map(({ date, count }, i) => {
-          const pct = count / max;
-          const h   = count === 0 ? 2 : Math.max(4, Math.round(pct * 36));
-          const op  = count === 0 ? 0.07 : 0.25 + pct * 0.75;
-          return (
-            <div
-              key={date}
-              className="flex-1 rounded-sm cursor-default transition-opacity hover:opacity-100"
-              style={{ height: h, backgroundColor: `rgba(124,58,237,${op})` }}
-              onMouseEnter={() => setTooltip({ date, count, pct: (i + 0.5) / days.length })}
-              onMouseLeave={() => setTooltip(null)}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// ── Distribution Card ─────────────────────────────────────────────────────
-
-function DistributionCard({ fieldName, distribution }) {
-  if (!distribution || distribution.data.length === 0) return null;
-  const max = distribution.data[0]?.count ?? 1;
-  const grandTotal = distribution.total || 1;
-  return (
-    <div className="rounded-xl p-4" style={{ background: '#0d0d1b', border: '1px solid rgba(139,92,246,0.12)' }}>
-      <p className="text-[10px] font-mono uppercase tracking-widest text-text-muted mb-3">{fieldName}</p>
-      <div className="space-y-2.5">
-        {distribution.data.slice(0, 6).map(({ value, count }) => (
-          <div key={value}>
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-text-secondary text-xs truncate max-w-[160px]">{value ?? '(empty)'}</span>
-              <span className="text-text-muted text-xs font-mono ml-2 shrink-0">{count} · {Math.round(count / grandTotal * 100)}%</span>
-            </div>
-            <div className="h-1 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}>
-              <div
-                className="h-full rounded-full"
-                style={{ width: `${(count / max) * 100}%`, background: 'linear-gradient(to right, #7c3aed, #a78bfa)' }}
-              />
-            </div>
-          </div>
+    <div role="img" aria-label={`Daily submissions over the last 30 days. ${days.reduce((sum, day) => sum + day.count, 0)} submissions.`} className="min-w-0">
+      <div className="relative grid h-28 grid-cols-[repeat(30,minmax(0,1fr))] items-end gap-[3px] border-b sm:gap-[5px]">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-rows-4 [&>span]:border-t [&>span]:border-dashed [&>span]:border-border"><span /><span /><span /><span /></div>
+        {days.map(({ date, label, count }) => (
+          <div key={date} title={`${label}: ${count} submissions`} aria-label={`${label}: ${count} submissions`}
+            className={`relative rounded-t-sm transition-colors ${count ? 'bg-primary/75 hover:bg-primary' : 'bg-primary/15'}`}
+            style={{ height: count ? `${Math.max(8, count / max * 100)}%` : '3px' }} />
         ))}
       </div>
+      <div aria-hidden="true" className="mt-2 flex justify-between font-mono text-[10px] text-muted-foreground"><span>{days[0].label}</span><span>{days[14].label}</span><span>{days[29].label}</span></div>
     </div>
   );
 }
 
-// ── Stat Item ─────────────────────────────────────────────────────────────
-
-function StatItem({ label, value, highlight }) {
+function DistributionCard({ distribution }: { distribution: Distribution }) {
+  if (distribution.data.length === 0) return null;
+  const max = Math.max(1, distribution.data[0].count);
   return (
-    <div>
-      <p className={`text-2xl font-bold tabular-nums leading-none ${highlight ? 'text-accent-light' : 'text-text-primary'}`}>
-        {value !== null && value !== undefined ? value.toLocaleString() : '—'}
-      </p>
-      <p className="text-xs text-text-muted mt-1 font-mono">{label}</p>
-    </div>
-  );
-}
-
-// ── Copy Button ───────────────────────────────────────────────────────────
-
-function CopyBtn({ text }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      onClick={async e => {
-        e.stopPropagation();
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-      className="text-text-muted hover:text-text-secondary transition-colors"
-    >
-      {copied ? <Check size={11} className="text-success" /> : <Copy size={11} />}
-    </button>
-  );
-}
-
-// ── Cell Value ────────────────────────────────────────────────────────────
-
-function CellValue({ value }) {
-  if (value === null || value === undefined) return <span className="text-text-muted">—</span>;
-  if (typeof value === 'boolean') return (
-    <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${value ? 'text-success bg-success/10' : 'text-text-muted bg-overlay'}`}>
-      {String(value)}
-    </span>
-  );
-  return <>{String(value)}</>;
-}
-
-// ── Expanded Row Detail ───────────────────────────────────────────────────
-
-function RowDetail({ row, schema, onDelete }) {
-  const device = parseDevice(row.meta?.ua ?? null);
-  return (
-    <div className="px-5 py-4" style={{ background: 'rgba(7,7,15,0.6)', borderTop: '1px solid rgba(139,92,246,0.1)' }}>
-      <div className="grid grid-cols-2 gap-8">
-        <div>
-          <p className="text-[10px] uppercase tracking-widest text-text-muted mb-3 font-mono">Fields</p>
-          <div className="space-y-2.5">
-            {schema.map(f => (
-              <div key={f.name} className="flex gap-4 items-start">
-                <span className="text-text-muted text-xs font-mono w-28 shrink-0 pt-0.5">{f.name}</span>
-                <span className="text-text-secondary text-xs break-all"><CellValue value={row.data?.[f.name]} /></span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <p className="text-[10px] uppercase tracking-widest text-text-muted mb-3 font-mono">Source</p>
-          <div className="space-y-2.5">
-            <div className="flex gap-4">
-              <span className="text-text-muted text-xs font-mono w-28 shrink-0">when</span>
-              <span className="text-text-secondary text-xs">{fullDate(row.created_at)}</span>
+    <Card className="min-w-0">
+      <CardHeader className="pb-4"><CardTitle className="text-base">Top values</CardTitle><CardDescription><code className="font-mono text-xs">{distribution.field}</code></CardDescription></CardHeader>
+      <CardContent className="space-y-3">
+        {distribution.data.slice(0, 6).map(({ value, count }) => (
+          <div key={value}>
+            <div className="mb-1.5 flex justify-between gap-3 text-xs">
+              <span className="min-w-0 truncate" title={value}>{value || '(empty)'}</span>
+              <span className="shrink-0 font-mono text-muted-foreground tabular-nums">{count.toLocaleString()}</span>
             </div>
-            {row.ip && (
-              <div className="flex gap-4">
-                <span className="text-text-muted text-xs font-mono w-28 shrink-0">ip</span>
-                <span className="text-text-secondary text-xs font-mono">{row.ip}</span>
-              </div>
-            )}
-            {device && (
-              <div className="flex gap-4">
-                <span className="text-text-muted text-xs font-mono w-28 shrink-0">browser</span>
-                <span className="text-text-secondary text-xs">{device}</span>
-              </div>
-            )}
-            {row.meta?.referrer && (
-              <div className="flex gap-4">
-                <span className="text-text-muted text-xs font-mono w-28 shrink-0">referrer</span>
-                <span className="text-text-secondary text-xs break-all">{row.meta.referrer}</span>
-              </div>
-            )}
-            {row.meta?.geo && (
-              <div className="flex gap-4">
-                <span className="text-text-muted text-xs font-mono w-28 shrink-0">location</span>
-                <span className="text-text-secondary text-xs">
-                  {[row.meta.geo.city, row.meta.geo.region, row.meta.geo.country].filter(Boolean).join(', ')}
-                  {row.meta.geo.isp && <span className="text-text-muted ml-1.5">· {row.meta.geo.isp}</span>}
-                </span>
-              </div>
-            )}
+            <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary/75" style={{ width: `${count / max * 100}%` }} /></div>
           </div>
-        </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function DetailField({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="grid gap-1 border-b py-3 last:border-0 sm:grid-cols-[115px_minmax(0,1fr)] sm:gap-3">
+    <dt className="break-words text-xs font-medium text-muted-foreground">{label}</dt>
+    <dd className="min-w-0 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{children}</dd>
+  </div>;
+}
+
+function SubmissionDetail({ row, schema, onDelete }: { row: Submission; schema: SchemaField[]; onDelete: () => void }) {
+  const device = parseDevice(row.meta?.ua);
+  const location = [row.meta?.geo?.city, row.meta?.geo?.region, row.meta?.geo?.country].filter(Boolean).join(', ');
+  const fieldNames = [...new Set([...schema.map(({ name }) => name), ...Object.keys(row.data)])];
+  return (
+    <>
+      <div className="border-b px-5 pb-4 pt-6 pr-14 sm:px-6 sm:pr-14">
+        <DialogTitle className="section-title">Submission details</DialogTitle>
+        <DialogDescription className="mt-1 text-sm text-muted-foreground">{displayDate(row.created_at)}</DialogDescription>
       </div>
-            <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid rgba(139,92,246,0.08)' }}>
-              <div className="flex items-center gap-2">
-                <span className="text-text-muted text-[11px] font-mono truncate max-w-[280px]">{row.id}</span>
-                <CopyBtn text={row.id} />
-              </div>
-              <div className="flex items-center gap-4">
-                {row.dup_count > 0 && (
-                  <span className="text-[11px] font-mono" style={{ color: '#fbbf24' }}>
-                    ×{row.dup_count} dup{row.dup_count !== 1 ? 's' : ''}
-                    {row.last_seen_at ? <span className="text-text-muted ml-1">· last {timeAgo(row.last_seen_at)}</span> : null}
-                  </span>
-                )}
-                <button
-                  onClick={onDelete}
-                  className="flex items-center gap-1.5 text-xs text-text-muted hover:text-danger transition-colors"
-                >
-                  <Trash2 size={12} />
-                  Delete
-                </button>
-              </div>
-            </div>
-    </div>
+      <div className="space-y-6 p-5 sm:p-6">
+        <section>
+          <h2 className="font-display text-base font-semibold">Form fields</h2>
+          {fieldNames.length > 0 ? <dl>{fieldNames.map((name) => <DetailField key={name} label={name}>{displayValue(row.data[name])}</DetailField>)}</dl> : <p className="mt-2 text-sm text-muted-foreground">This submission has no field values.</p>}
+        </section>
+        <section>
+          <h2 className="font-display text-base font-semibold">Source</h2>
+          <dl>
+            <DetailField label="Submission ID"><span className="block font-mono text-xs">{row.id}</span><CopyButton value={row.id} label="Copy ID" className="mt-2" /></DetailField>
+            {row.ip && <DetailField label="IP address">{row.ip}</DetailField>}
+            {device && <DetailField label="Device">{device}</DetailField>}
+            {row.meta?.referrer && <DetailField label="Referrer">{row.meta.referrer}</DetailField>}
+            {location && <DetailField label="Location">{location}</DetailField>}
+            {row.meta?.geo?.isp && <DetailField label="Network">{row.meta.geo.isp}</DetailField>}
+            {!!row.dup_count && <DetailField label="Duplicates">{row.dup_count}{row.last_seen_at && ` · Last seen ${displayDate(row.last_seen_at)}`}</DetailField>}
+          </dl>
+        </section>
+        <Button type="button" variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={onDelete}><Trash2 /> Delete submission</Button>
+      </div>
+    </>
   );
 }
 
-// ── Date range helpers ────────────────────────────────────────────────────
+interface SubmissionsProps {
+  appId: string;
+  schema: SchemaField[];
+  onConfigure: () => void;
+}
 
-const DATE_OPTIONS = [
-  { label: 'All',   value: 'all',   after: null },
-  { label: 'Today', value: 'today', after: () => Math.floor(Date.now() / 86400000) * 86400 },
-  { label: '7d',    value: '7d',    after: () => Math.floor(Date.now() / 1000) - 7  * 86400 },
-  { label: '30d',   value: '30d',   after: () => Math.floor(Date.now() / 1000) - 30 * 86400 },
-];
-
-// ── Main Component ─────────────────────────────────────────────────────────
-
-export default function Submissions({ appId }) {
-  const [stats, setStats]         = useState(null);
-  const [rows, setRows]           = useState([]);
-  const [schema, setSchema]       = useState([]);
-  const [distributions, setDist]  = useState({});
-  const [total, setTotal]         = useState(0);
-  const [page, setPage]           = useState(1);
-  const [order, setOrder]         = useState('DESC');
-  const [loading, setLoading]     = useState(true);
-  const [clearing, setClearing]   = useState(false);
-  const [expanded, setExpanded]   = useState(null);
-  const [dateRange, setDateRange] = useState('all');
-  const [filterField, setFilterField] = useState('');
+export default function Submissions({ appId, schema, onConfigure }: SubmissionsProps) {
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [distributions, setDistributions] = useState<Distribution[]>([]);
+  const [rows, setRows] = useState<Submission[]>([]);
+  const [selected, setSelected] = useState<Submission | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [order, setOrder] = useState<'ASC' | 'DESC'>('DESC');
+  const [range, setRange] = useState('all');
+  const [filterField, setFilterField] = useState('none');
+  const [filterText, setFilterText] = useState('');
   const [filterValue, setFilterValue] = useState('');
-  const limit = 20;
-
-  const afterTs = useMemo(() => {
-    const opt = DATE_OPTIONS.find(o => o.value === dateRange);
-    return typeof opt?.after === 'function' ? opt.after() : null;
-  }, [dateRange]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [confirm, setConfirm] = useState<'one' | 'all' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const after = timestampFor(range);
+  const isFiltered = range !== 'all' || (filterField !== 'none' && filterValue !== '');
 
   useEffect(() => {
-    api.getStats(appId).then(setStats).catch(() => {});
-  }, [appId]);
+    const timeout = window.setTimeout(() => { setFilterValue(filterText.trim()); setPage(1); }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [filterText]);
 
-  // Load distributions for first 2 string/email fields
   useEffect(() => {
-    if (schema.length === 0) return;
-    const candidates = schema.filter(f => ['string', 'email', 'url'].includes(f.type)).slice(0, 2);
-    candidates.forEach(f => {
-      api.getFieldDistribution(appId, f.name, afterTs)
-        .then(d => setDist(prev => ({ ...prev, [f.name]: d })))
-        .catch(() => {});
-    });
-  }, [schema, afterTs, appId]);
+    let current = true;
+    const rangeStart = timestampFor(range);
+    const candidates = schema.filter(({ type }) => ['string', 'email', 'url'].includes(type)).slice(0, 2);
+    api.getStats(appId).then((result) => { if (current) setStats(result); }).catch(() => { if (current) setStats(null); });
+    Promise.all(candidates.map(({ name }) => api.getFieldDistribution(appId, name, rangeStart ?? undefined).catch(() => null)))
+      .then((results) => { if (current) setDistributions(results.filter((item): item is Distribution => item !== null && item.data.length > 0)); });
+    return () => { current = false; };
+  }, [appId, schema, range, revision]);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    let current = true;
+    const rangeStart = timestampFor(range);
     setLoading(true);
-    try {
-      const params = { page, limit, order };
-      if (filterField && filterValue !== '') {
-        params.filter_field = filterField;
-        params.filter_value = filterValue;
-      }
-      if (afterTs) params.after = afterTs;
-      const [subs, fields] = await Promise.all([
-        api.getSubmissions(appId, params),
-        schema.length === 0 ? api.getSchema(appId) : Promise.resolve(schema),
-      ]);
-      setRows(subs.data);
-      setTotal(subs.total);
-      if (schema.length === 0) setSchema(fields);
-    } finally {
-      setLoading(false);
-    }
-  }, [appId, page, order, filterField, filterValue, afterTs]);
+    setError('');
+    api.getSubmissions(appId, {
+      page, limit: LIMIT, order,
+      ...(rangeStart ? { after: rangeStart } : {}),
+      ...(filterField !== 'none' && filterValue ? { filter_field: filterField.slice(6), filter_value: filterValue } : {}),
+    }).then((result) => {
+      if (!current) return;
+      setRows(result.data);
+      setTotal(result.total);
+    }).catch((error) => {
+      if (current) { setError(error instanceof Error ? error.message : 'Could not load submissions.'); setRows([]); }
+    }).finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [appId, range, page, order, filterField, filterValue, revision]);
 
-  useEffect(() => { load(); }, [load]);
-
-  function toggleExpand(id) {
-    setExpanded(prev => prev === id ? null : id);
+  function clearFilters() {
+    setRange('all');
+    setFilterField('none');
+    setFilterText('');
+    setFilterValue('');
+    setPage(1);
   }
 
-  async function deleteRow(sid) {
-    if (!confirm('Delete this submission?')) return;
-    await api.deleteSubmission(appId, sid);
-    setRows(prev => prev.filter(r => r.id !== sid));
-    setTotal(t => t - 1);
-    if (expanded === sid) setExpanded(null);
-    setStats(prev => prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev);
-  }
-
-  async function clearAll() {
-    if (!confirm(`Delete all ${total} submissions? This cannot be undone.`)) return;
-    setClearing(true);
+  async function deleteSubmissions() {
+    if (busy || !confirm) return;
+    setBusy(true);
+    setActionError('');
     try {
-      await api.clearSubmissions(appId);
-      setRows([]); setTotal(0); setPage(1); setExpanded(null);
-      setStats(prev => prev ? { ...prev, total: 0, today: 0, week: 0, month: 0, daily: [] } : prev);
-      setDist({});
+      if (confirm === 'all') await api.clearSubmissions(appId);
+      else if (selected) await api.deleteSubmission(appId, selected.id);
+      setSelected(null);
+      setPage(1);
+      setRevision((value) => value + 1);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not delete submissions.');
     } finally {
-      setClearing(false);
+      setBusy(false);
+      setConfirm(null);
     }
   }
 
   async function exportCsv() {
-    const params = { page: 1, limit: 1000, order };
-    if (filterField && filterValue !== '') { params.filter_field = filterField; params.filter_value = filterValue; }
-    if (afterTs) params.after = afterTs;
+    if (exporting) return;
+    setExporting(true);
+    setActionError('');
     try {
-      const result = await api.getSubmissions(appId, params);
-      const cols = schema.map(f => f.name);
-      const csvRows = result.data.map(row => [
-        ...cols.map(c => {
-          const v = row.data?.[c];
-          if (v === null || v === undefined) return '';
-          const s = String(v);
-          return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
-        }),
-        new Date(row.created_at * 1000).toISOString(),
-        row.ip || '',
-        row.meta?.geo?.country || '',
-      ]);
-      const header = [...cols, 'submitted_at', 'ip', 'country'].join(',');
-      const csv = [header, ...csvRows.map(r => r.join(','))].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `submissions-${appId}-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {/* ignore */}
+      const filters = {
+        limit: EXPORT_LIMIT, order,
+        ...(after ? { after } : {}),
+        ...(filterField !== 'none' && filterValue ? { filter_field: filterField.slice(6), filter_value: filterValue } : {}),
+      };
+      const first = await api.getSubmissions(appId, { ...filters, page: 1 });
+      const all = [...first.data];
+      const pages = Math.ceil(first.total / Math.max(first.limit, 1));
+      for (let next = 2; next <= pages; next += 1) {
+        const result = await api.getSubmissions(appId, { ...filters, page: next });
+        all.push(...result.data);
+      }
+      const fieldNames = [...new Set([...schema.map(({ name }) => name), ...all.flatMap((row) => Object.keys(row.data))])];
+      const lines = [
+        [...fieldNames, 'submitted_at', 'ip', 'country'].map(csvCell).join(','),
+        ...all.map((row) => [
+          ...fieldNames.map((name) => row.data[name]),
+          new Date(row.created_at * 1000).toISOString(), row.ip, row.meta?.geo?.country,
+        ].map(csvCell).join(',')),
+      ];
+      const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `submissions-${appId}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not export submissions.');
+    } finally {
+      setExporting(false);
+    }
   }
 
-  const totalPages  = Math.max(1, Math.ceil(total / limit));
-  const cols        = schema.map(f => f.name);
-  const visibleCols = cols.slice(0, 4);
-  const extraCols   = cols.length > 4 ? cols.length - 4 : 0;
-  const distFields  = Object.keys(distributions);
-  const isFiltered  = !!(filterField || filterValue || afterTs);
-
-  if (loading && rows.length === 0) {
-    return (
-      <div className="space-y-5">
-        <div className="rounded-xl h-24 animate-pulse" style={{ background: '#0d0d1b', border: '1px solid rgba(139,92,246,0.1)' }} />
-        <div className="flex items-center justify-center py-12 text-text-muted">
-          <Loader size={16} className="animate-spin mr-2" />
-          <span className="text-xs font-mono">Loading…</span>
-        </div>
-      </div>
-    );
-  }
+  const visibleFields = [...new Set([...schema.map(({ name }) => name), ...rows.flatMap((row) => Object.keys(row.data))])].slice(0, 4);
+  const totalPages = Math.max(1, Math.ceil(total / LIMIT));
+  const summary = [
+    { label: 'Total', value: stats?.total ?? (isFiltered ? undefined : total) },
+    { label: 'Today', value: stats?.today },
+    { label: 'Last 7 days', value: stats?.week },
+    { label: 'Last 30 days', value: stats?.month },
+  ];
 
   return (
-    <div className="space-y-5">
-      {/* ── Analytics: stats + chart ── */}
-      <div className="rounded-xl p-5" style={{ background: '#0d0d1b', border: '1px solid rgba(139,92,246,0.12)' }}>
-        <div className="flex items-end gap-8">
-          <div className="flex items-end gap-8 shrink-0">
-            <StatItem label="total"   value={stats?.total ?? total} />
-            <StatItem label="today"   value={stats?.today}   highlight />
-            <StatItem label="7 days"  value={stats?.week} />
-            <StatItem label="30 days" value={stats?.month} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-text-muted text-[10px] uppercase tracking-wider font-mono mb-2">Last 30 days</p>
-            {stats
-              ? <ActivityChart daily={stats.daily} />
-              : <div className="h-9 rounded animate-pulse" style={{ background: 'rgba(255,255,255,0.04)' }} />
-            }
-          </div>
-        </div>
+    <div className="min-w-0 space-y-5">
+      <ErrorNotice message={actionError} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {summary.map(({ label, value }, index) => (
+          <Card key={label} className={`p-4 sm:p-5 ${index === 0 ? 'border-primary/15 bg-accent' : ''}`}>
+            <p className="text-xs font-medium text-muted-foreground sm:text-sm">{label}</p>
+            <p className="mt-2 font-display text-[1.85rem] font-semibold leading-none tracking-tight tabular-nums sm:text-4xl">{value?.toLocaleString() ?? '—'}</p>
+          </Card>
+        ))}
       </div>
 
-      {/* ── Distribution cards ── */}
-      {distFields.length > 0 && (
-        <div className={`grid gap-4 ${distFields.length >= 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          {distFields.map(f => (
-            <DistributionCard key={f} fieldName={f} distribution={distributions[f]} />
-          ))}
+      <div className={`grid min-w-0 gap-4 ${distributions.length > 0 ? 'xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]' : ''}`}>
+        <Card className="min-w-0">
+          <CardHeader className="pb-4"><CardTitle>Submission activity</CardTitle><CardDescription>Daily submissions over the last 30 days</CardDescription></CardHeader>
+          <CardContent><ActivityChart daily={stats?.daily ?? []} /></CardContent>
+        </Card>
+        {distributions.length > 0 && <div className={`grid min-w-0 gap-4 ${distributions.length > 1 ? 'sm:grid-cols-2' : ''}`}>{distributions.map((distribution) => <DistributionCard key={distribution.field} distribution={distribution} />)}</div>}
+      </div>
+
+      <Card className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
+          <h2 className="section-title">Submission inbox</h2>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => void exportCsv()} disabled={!total || exporting}><Download /> {exporting ? 'Exporting…' : 'Export CSV'}</Button>
+            {(stats?.total ?? (isFiltered ? 0 : total)) > 0 && <Button type="button" variant="ghost" size="sm" className="hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirm('all')}><Trash2 /> Clear all</Button>}
+          </div>
         </div>
-      )}
-
-      {total === 0 && !loading ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <div className="w-11 h-11 rounded-xl flex items-center justify-center mb-4" style={{ background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(139,92,246,0.14)' }}>
-            <Inbox size={18} className="text-accent-light" />
-          </div>
-          <p className="text-text-secondary font-semibold text-sm">No submissions yet</p>
-          <p className="text-text-muted text-xs mt-1.5">Use the embed snippet in the Setup tab to start collecting data</p>
+        <div className="grid gap-2 border-t px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:px-5">
+          <Select value={range} onValueChange={(value) => { setRange(value); setPage(1); }}>
+            <SelectTrigger aria-label="Date range" className="sm:w-[136px]"><SelectValue /></SelectTrigger>
+            <SelectContent>{DATE_RANGES.map(({ label, value }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+          </Select>
+          {schema.length > 0 && <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-2 sm:flex">
+            <Select value={filterField} onValueChange={(value) => { setFilterField(value); setPage(1); }}>
+              <SelectTrigger aria-label="Filter field" className="truncate sm:w-[145px]"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="none">Filter by field</SelectItem>{schema.map(({ name }) => <SelectItem key={name} value={`field:${name}`}>{name}</SelectItem>)}</SelectContent>
+            </Select>
+            <div className="relative sm:w-48">
+              <Search aria-hidden="true" className="absolute left-3 top-3 size-4 text-muted-foreground" />
+              <Input type="search" aria-label="Filter value" placeholder="Search values…" className="pl-9" value={filterText} onChange={(event) => setFilterText(event.target.value)} disabled={filterField === 'none'} />
+            </div>
+          </div>}
+          {isFiltered && <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={clearFilters}>Reset filters</Button>}
         </div>
-      ) : (
-        <>
-          {/* ── Toolbar ── */}
-          <div className="flex items-center gap-3 flex-wrap">
-            {/* Date range */}
-            <div className="flex items-center gap-0.5 p-0.5 rounded-lg shrink-0" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(139,92,246,0.1)' }}>
-              {DATE_OPTIONS.map(opt => (
-                <button
-                  key={opt.value}
-                  onClick={() => { setDateRange(opt.value); setPage(1); }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                    dateRange === opt.value
-                      ? 'text-text-primary'
-                      : 'text-text-muted hover:text-text-secondary'
-                  }`}
-                  style={dateRange === opt.value ? { background: 'rgba(124,58,237,0.18)' } : {}}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Sort */}
-            <button
-              onClick={() => { setPage(1); setOrder(o => o === 'DESC' ? 'ASC' : 'DESC'); }}
-              className="flex items-center gap-1 text-xs text-text-secondary hover:text-text-primary transition-colors font-mono shrink-0"
-            >
-              {order === 'DESC' ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
-              {order === 'DESC' ? 'Newest' : 'Oldest'}
-            </button>
-
-            {loading && <Loader size={12} className="animate-spin text-text-muted" />}
-
-            {/* Count */}
-            <span className="text-text-muted text-xs font-mono ml-auto">
-              {isFiltered ? `${total.toLocaleString()} match${total !== 1 ? 'es' : ''}` : `${total.toLocaleString()} total`}
-            </span>
-
-            {/* Export */}
-            <button
-              onClick={exportCsv}
-              className="flex items-center gap-1.5 text-xs text-text-muted hover:text-text-secondary transition-colors font-mono"
-            >
-              <Download size={12} />
-              CSV
-            </button>
-
-            {/* Clear */}
-            <button
-              onClick={clearAll}
-              disabled={clearing}
-              className="text-xs text-text-muted hover:text-danger transition-colors disabled:opacity-40 font-mono"
-            >
-              {clearing ? 'Clearing…' : 'Clear all'}
-            </button>
-          </div>
-
-          {/* ── Filter bar ── */}
-          {schema.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="relative flex items-center text-text-muted">
-                <Search size={12} className="absolute left-2.5 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Search value…"
-                  value={filterValue}
-                  onChange={e => { setFilterValue(e.target.value); setPage(1); }}
-                  className="pl-7 pr-3 py-1.5 text-xs text-text-primary placeholder-text-muted focus:outline-none transition-all w-44 rounded-lg"
-                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(139,92,246,0.12)' }}
-                  onFocus={e => e.target.style.borderColor = 'rgba(139,92,246,0.4)'}
-                  onBlur={e => e.target.style.borderColor = 'rgba(139,92,246,0.12)'}
-                />
-              </div>
-              <span className="text-text-muted text-xs font-mono">in</span>
-              <Select
-                value={filterField || '_all'}
-                onChange={v => { setFilterField(v === '_all' ? '' : v); setPage(1); }}
-                options={[{ value: '_all', label: 'all fields' }, ...schema.map(f => ({ value: f.name, label: f.name }))]}
-                className="w-36"
-              />
-              {(filterField || filterValue) && (
-                <button
-                  onClick={() => { setFilterField(''); setFilterValue(''); setPage(1); }}
-                  className="flex items-center gap-1 text-xs text-text-muted hover:text-text-primary transition-colors"
-                >
-                  <X size={11} /> Clear filter
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* ── Table ── */}
-          <div className="rounded-xl overflow-hidden" style={{ border: '1px solid rgba(139,92,246,0.12)' }}>
-            <table className="w-full text-sm">
-              <thead>
-                <tr style={{ background: '#0d0d1b', borderBottom: '1px solid rgba(139,92,246,0.1)' }}>
-                  <th className="w-8 pl-3" />
-                  {visibleCols.map((col, i) => (
-                    <th key={col} className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-text-muted font-mono">
-                      {col}
-                    </th>
-                  ))}
-                  {extraCols > 0 && (
-                    <th className="px-3 py-2.5 text-left text-[11px] text-text-muted">+{extraCols}</th>
-                  )}
-                  <th className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-text-muted font-mono">When</th>
-                  <th className="w-8" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, idx) => {
-                  const isExpanded = expanded === row.id;
-                  return (
-                    <React.Fragment key={row.id}>
-                      <tr
-                        onClick={() => toggleExpand(row.id)}
-                        className="group cursor-pointer transition-colors"
-                        style={{
-                          borderTop: idx > 0 ? '1px solid rgba(139,92,246,0.06)' : undefined,
-                          background: isExpanded ? 'rgba(124,58,237,0.06)' : undefined,
-                        }}
-                        onMouseEnter={e => { if (!isExpanded) e.currentTarget.style.background = 'rgba(255,255,255,0.02)'; }}
-                        onMouseLeave={e => { if (!isExpanded) e.currentTarget.style.background = ''; }}
-                      >
-                        <td className="pl-3 py-3.5">
-                          <ChevronRight
-                            size={13}
-                            className={`text-text-muted transition-transform duration-150 ${isExpanded ? 'rotate-90 text-accent-light' : ''}`}
-                          />
-                        </td>
-                        {visibleCols.map((col, i) => (
-                          <td key={col} className={`px-3 py-3.5 text-xs max-w-[200px] truncate ${i === 0 ? 'text-text-primary font-medium' : 'text-text-secondary'}`}>
-                            <CellValue value={row.data?.[col]} />
-                          </td>
-                        ))}
-                        {extraCols > 0 && (
-                          <td className="px-3 py-3.5 text-xs text-text-muted">…</td>
-                        )}
-                        <td className="px-3 py-3.5 text-xs text-text-muted whitespace-nowrap font-mono" title={fullDate(row.created_at)}>
-                          <div className="flex items-center gap-2">
-                            <span>{timeAgo(row.created_at)}</span>
-                            {row.dup_count > 0 && (
-                              <span
-                                className="px-1.5 py-0.5 rounded text-[10px] font-mono leading-none"
-                                style={{ background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.2)' }}
-                                title={`${row.dup_count} duplicate submission${row.dup_count !== 1 ? 's' : ''} merged`}
-                              >
-                                ×{row.dup_count}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="pr-2 py-3.5" onClick={e => e.stopPropagation()}>
-                          <button
-                            onClick={() => deleteRow(row.id)}
-                            className="opacity-0 group-hover:opacity-100 p-1 rounded text-text-muted hover:text-danger transition-all"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </td>
-                      </tr>
-                      {isExpanded && (
-                        <tr>
-                          <td colSpan={visibleCols.length + extraCols + 3} className="p-0">
-                            <RowDetail row={row} schema={schema} onDelete={() => deleteRow(row.id)} />
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* ── Pagination ── */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between">
-              <span className="text-text-muted text-xs font-mono">Page {page} of {totalPages}</span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                  className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-overlay disabled:opacity-30 transition-colors"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                  disabled={page === totalPages}
-                  className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-overlay disabled:opacity-30 transition-colors"
-                >
-                  <ChevronRight size={14} />
-                </button>
+        {error ? (
+          <div className="space-y-3 border-t p-4"><ErrorNotice message={error} /><Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Try again</Button></div>
+        ) : loading ? (
+          <div className="border-t"><Loading label="Loading submissions…" /></div>
+        ) : rows.length === 0 ? (
+          <div className="border-t"><EmptyState icon={isFiltered ? Search : Inbox} title={isFiltered ? 'No matching submissions' : 'No submissions yet'}
+            description={isFiltered ? 'Try a different search or choose a wider date range.' : schema.length > 0 ? 'New submissions will appear here when your form sends a request.' : 'Add form fields in Schema to start collecting submissions.'}
+            action={isFiltered ? <Button variant="outline" size="sm" onClick={clearFilters}>Reset filters</Button> : !schema.length ? <Button variant="outline" size="sm" onClick={onConfigure}>Set up schema</Button> : undefined} /></div>
+        ) : (
+          <>
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead aria-sort={order === 'DESC' ? 'descending' : 'ascending'}>
+                  <button type="button" className="flex items-center gap-1.5 rounded-sm" onClick={() => { setOrder(order === 'DESC' ? 'ASC' : 'DESC'); setPage(1); }}>
+                    Received {order === 'DESC' ? <ArrowDown className="size-3.5" /> : <ArrowUp className="size-3.5" />}
+                  </button>
+                </TableHead>
+                {visibleFields.map((name) => <TableHead key={name} className="max-w-[220px] truncate font-mono" title={name}>{name}</TableHead>)}
+                <TableHead><span className="sr-only">Details</span></TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="whitespace-nowrap text-xs font-medium">{displayDate(row.created_at)}{!!row.dup_count && <Badge className="ml-1.5 px-1.5 text-[10px]" title={`${row.dup_count} duplicates`}>×{row.dup_count}</Badge>}</TableCell>
+                    {visibleFields.map((name) => <TableCell key={name} className="max-w-[220px] truncate" title={displayValue(row.data[name])}>{displayValue(row.data[name])}</TableCell>)}
+                    <TableCell className="text-right"><Button type="button" variant="ghost" size="sm" onClick={() => setSelected(row)} aria-label={`View submission received ${displayDate(row.created_at)}`}>Details <ChevronRight /></Button></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground sm:px-5">
+              <p>{((page - 1) * LIMIT + 1).toLocaleString()}–{Math.min(page * LIMIT, total).toLocaleString()} of {total.toLocaleString()}</p>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="icon" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft /></Button>
+                <span>Page {page} of {totalPages}</span>
+                <Button variant="outline" size="icon" aria-label="Next page" disabled={page >= totalPages} onClick={() => setPage(page + 1)}><ChevronRight /></Button>
               </div>
             </div>
-          )}
-        </>
-      )}
+          </>
+        )}
+      </Card>
+
+      <Dialog open={selected !== null} onOpenChange={(open) => { if (!open && !confirm) setSelected(null); }}>
+        <DialogContent side>{selected && <SubmissionDetail row={selected} schema={schema} onDelete={() => setConfirm('one')} />}</DialogContent>
+      </Dialog>
+      <ConfirmDialog open={confirm !== null} onOpenChange={(open) => { if (!open && !busy) setConfirm(null); }} pending={busy} onConfirm={() => void deleteSubmissions()}
+        title={confirm === 'all' ? 'Delete all submissions?' : 'Delete this submission?'}
+        description={confirm === 'all' ? 'This permanently deletes every submission for this form, including those outside the current filters.' : 'This submission will be permanently removed from the inbox.'}
+        action={confirm === 'all' ? 'Delete all submissions' : 'Delete submission'} />
     </div>
   );
 }

@@ -1,203 +1,168 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, Inbox, ChevronRight, Loader } from 'lucide-react';
-import Layout from '../components/Layout.js';
-import { api } from '../lib/api.js';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowUpRight, ClipboardList, Inbox, Plus, Search } from 'lucide-react';
+import { EmptyState, ErrorNotice, FormIcon, Loading } from '../components/Feedback';
+import Layout from '../components/Layout';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../components/ui/dialog';
+import { Input, Label, Textarea } from '../components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
+import { api, type FormApp } from '../lib/api';
+import { parseOrigins } from '../lib/utils';
 
-function formatDate(ts) {
-  return new Date(ts * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function CreateModal({ onClose, onCreate }) {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [origins, setOrigins] = useState('');
-  const [loading, setLoading] = useState(false);
+function CreateFormDialog({ onCreate, className }: { onCreate: (form: FormApp) => void; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setLoading(true);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const fields = new FormData(event.currentTarget);
+    const name = String(fields.get('name')).trim();
+    if (!name) { setError('Enter a form name.'); return; }
+    setPending(true);
     setError('');
     try {
-      const allowed_origins = origins
-        .split(',')
-        .map((o) => o.trim())
-        .filter(Boolean);
-      const app = await api.createApp({ name: name.trim(), description: description.trim() || undefined, allowed_origins });
-      onCreate(app);
-      onClose();
-    } catch (err) {
-      setError(err.message);
+      const form = await api.createApp({
+        name,
+        description: String(fields.get('description')).trim(),
+        allowed_origins: parseOrigins(String(fields.get('origins'))),
+      });
+      setOpen(false);
+      onCreate(form);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not create the form. Try again.');
     } finally {
-      setLoading(false);
+      setPending(false);
     }
   }
 
-  const inputStyle = {
-    background: 'rgba(255,255,255,0.03)',
-    border: '1px solid rgba(139,92,246,0.14)',
-    transition: 'border-color 0.15s',
-  };
-  const inputFocus = (e) => { e.target.style.borderColor = 'rgba(139,92,246,0.42)'; e.target.style.outline = 'none'; };
-  const inputBlur = (e) => { e.target.style.borderColor = 'rgba(139,92,246,0.14)'; };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm" onClick={onClose}>
-      <div
-        className="w-full max-w-md bg-elevated rounded-2xl p-7"
-        style={{ border: '1px solid rgba(139,92,246,0.18)', boxShadow: '0 0 0 4px rgba(124,58,237,0.06), 0 32px 80px rgba(0,0,0,0.6)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-text-primary font-semibold text-base mb-5">New app</h2>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-text-muted text-xs font-mono uppercase tracking-widest mb-1.5">Name <span className="text-danger">*</span></label>
-            <input
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="My Waitlist"
-              className="w-full rounded-lg px-3.5 py-2.5 text-text-primary text-sm placeholder-text-muted"
-              style={inputStyle}
-              onFocus={inputFocus} onBlur={inputBlur}
-            />
+    <Dialog open={open} onOpenChange={(next) => { if (!pending) { setOpen(next); setError(''); } }}>
+      <DialogTrigger asChild><Button className={className}><Plus /> New form</Button></DialogTrigger>
+      <DialogContent>
+        <FormIcon className="mb-4" />
+        <DialogTitle className="section-title">Create a form</DialogTitle>
+        <DialogDescription className="mb-6 mt-1 text-sm text-muted-foreground">Give the form a name, then define the fields it accepts.</DialogDescription>
+        <form className="space-y-4" onSubmit={submit}>
+          <div className="space-y-2">
+            <Label htmlFor="new-form-name">Name</Label>
+            <Input id="new-form-name" name="name" placeholder="Product waitlist" maxLength={120} required />
           </div>
-          <div>
-            <label className="block text-text-muted text-xs font-mono uppercase tracking-widest mb-1.5">Description</label>
-            <input
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional description"
-              className="w-full rounded-lg px-3.5 py-2.5 text-text-primary text-sm placeholder-text-muted"
-              style={inputStyle}
-              onFocus={inputFocus} onBlur={inputBlur}
-            />
+          <div className="space-y-2">
+            <Label htmlFor="new-form-description">Description <span className="font-normal text-muted-foreground">(optional)</span></Label>
+            <Textarea id="new-form-description" name="description" placeholder="What does this form collect?" />
           </div>
-          <div>
-            <label className="block text-text-muted text-xs font-mono uppercase tracking-widest mb-1.5">
-              Allowed origins <span className="text-text-muted normal-case tracking-normal">(comma-separated, empty = all)</span>
-            </label>
-            <input
-              value={origins}
-              onChange={(e) => setOrigins(e.target.value)}
-              placeholder="https://mysite.com, https://other.com"
-              className="w-full rounded-lg px-3.5 py-2.5 text-text-primary text-sm placeholder-text-muted font-mono"
-              style={inputStyle}
-              onFocus={inputFocus} onBlur={inputBlur}
-            />
+          <div className="space-y-2">
+            <Label htmlFor="new-form-origins">Allowed origins <span className="font-normal text-muted-foreground">(optional)</span></Label>
+            <Input id="new-form-origins" name="origins" placeholder="https://example.com" aria-describedby="new-form-origins-hint" />
+            <p className="text-xs text-muted-foreground" id="new-form-origins-hint">Separate origins with commas. Leave blank to allow all origins.</p>
           </div>
-          {error && <p className="text-danger text-xs font-mono">{error}</p>}
-          <div className="flex gap-2.5 justify-end pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-text-muted hover:text-text-secondary transition-colors rounded-lg">
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading || !name.trim()}
-              className="px-5 py-2 text-white text-sm font-semibold rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-              style={{ background: 'linear-gradient(135deg, #7c3aed, #6d28d9)' }}
-            >
-              {loading ? 'Creating…' : 'Create'}
-            </button>
+          <ErrorNotice message={error} />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={pending}>{pending ? 'Creating…' : 'Create form'}</Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
+const dateFormatter = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
 export default function Apps() {
-  const [apps, setApps] = useState([]);
+  const [forms, setForms] = useState<FormApp[]>([]);
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
 
-  useEffect(() => {
-    api.getApps()
-      .then(setApps)
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setForms(await api.getApps());
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not load forms.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const q = query.trim().toLowerCase();
+  const filtered = forms.filter((form) => `${form.name} ${form.slug} ${form.description || ''}`.toLowerCase().includes(q));
+  const openCreated = (form: FormApp) => navigate(`/apps/${form.slug}?tab=schema`);
+  const submissions = forms.reduce((sum, form) => sum + (form.submission_count ?? 0), 0);
 
   return (
-    <Layout
-      title="Apps"
-      headerRight={
-        <button
-          onClick={() => setShowCreate(true)}
-          className="flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-all"
-          style={{ boxShadow: '0 0 14px rgba(124,58,237,0.3)' }}
-        >
-          <Plus size={13} strokeWidth={2.5} />
-          New app
-        </button>
-      }
-    >
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        {loading ? (
-          <div className="flex items-center justify-center py-24 text-text-muted">
-            <Loader size={16} className="animate-spin mr-2.5" />
-            <span className="text-xs font-mono">Loading…</span>
-          </div>
-        ) : apps.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-24 text-center">
-            <div
-              className="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
-              style={{ background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(139,92,246,0.14)' }}
-            >
-              <Inbox size={20} className="text-accent-light" />
-            </div>
-            <p className="text-text-secondary font-semibold text-sm">No apps yet</p>
-            <p className="text-text-muted text-xs mt-1.5 max-w-xs">Create your first app to get a form endpoint and start collecting submissions.</p>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="mt-5 flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-all"
-            >
-              <Plus size={12} strokeWidth={2.5} /> New app
-            </button>
-          </div>
-        ) : (
-          <div className="grid gap-2.5">
-            {apps.map((app) => (
-              <button
-                key={app.id}
-                onClick={() => navigate(`/apps/${app.slug}`)}
-                className="w-full text-left bg-elevated rounded-xl px-5 py-4 flex items-center justify-between group transition-all hover:bg-surface relative overflow-hidden"
-                style={{ border: '1px solid rgba(139,92,246,0.12)' }}
-                onMouseEnter={e => e.currentTarget.style.borderColor = 'rgba(139,92,246,0.28)'}
-                onMouseLeave={e => e.currentTarget.style.borderColor = 'rgba(139,92,246,0.12)'}
-              >
-                {/* Left accent bar on hover */}
-                <div className="absolute left-0 top-3 bottom-3 w-0.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: 'linear-gradient(to bottom, #7c3aed, transparent)' }} />
-                <div className="min-w-0 flex-1 pl-1">
-                  <p className="text-text-primary font-semibold text-sm tracking-tight">{app.name}</p>
-                  {app.description && (
-                    <p className="text-text-muted text-xs mt-0.5 truncate max-w-md">{app.description}</p>
-                  )}
-                  <p className="text-text-muted text-xs mt-2.5 font-mono">Created {formatDate(app.created_at)}</p>
-                </div>
-                <div className="flex items-center gap-6 shrink-0 ml-6">
-                  <div className="text-right">
-                    <p className="text-xl font-bold tabular-nums text-text-primary leading-none">
-                      {(app.submission_count ?? 0).toLocaleString()}
-                    </p>
-                    <p className="text-text-muted text-xs mt-1">submission{app.submission_count !== 1 ? 's' : ''}</p>
-                  </div>
-                  <ChevronRight size={15} className="text-text-muted group-hover:text-accent-light transition-colors" />
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
+    <Layout>
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="page-title">Forms</h1>
+          <p className="page-description">Manage your forms, define what they accept, and review submissions.</p>
+        </div>
+        <CreateFormDialog onCreate={openCreated} />
       </div>
 
-      {showCreate && (
-        <CreateModal
-          onClose={() => setShowCreate(false)}
-          onCreate={(app) => setApps((prev) => [app, ...prev])}
-        />
-      )}
+      <div className="mb-7 grid grid-cols-2 gap-3 sm:gap-4">
+        {[
+          { icon: ClipboardList, label: 'Forms', value: forms.length },
+          { icon: Inbox, label: 'Submissions', value: submissions },
+        ].map(({ icon, label, value }) => (
+          <Card key={label} className="flex items-start gap-3 px-3.5 py-4 sm:gap-4 sm:px-5 sm:py-5">
+            <FormIcon icon={icon} className="size-8 sm:size-10 [&_svg]:size-4 sm:[&_svg]:size-5" />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground sm:text-sm">{label}</p>
+              <p className="mt-1 font-display text-2xl font-semibold leading-none tracking-tight tabular-nums sm:text-[2rem]">{loading || error ? '—' : value.toLocaleString()}</p>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5 sm:py-4">
+          <h2 className="section-title">All forms</h2>
+          <div className="relative w-full sm:w-[232px]">
+            <Search aria-hidden="true" className="absolute left-3 top-3 size-4 text-muted-foreground" />
+            <Input value={query} onChange={(event) => setQuery(event.target.value)} type="search" aria-label="Search forms" placeholder="Search forms…" className="pl-9" />
+          </div>
+        </div>
+        {loading ? <Loading label="Loading forms…" /> : error ? (
+          <div className="space-y-3 p-5"><ErrorNotice message={error} /><Button variant="outline" onClick={() => void load()}>Try again</Button></div>
+        ) : filtered.length === 0 ? (
+          <EmptyState icon={q ? Search : undefined} title={q ? 'No matching forms' : 'Create your first form'} description={q ? 'Try a different name or clear the search.' : 'Define the fields your form accepts and get an endpoint for your site.'}
+            action={q ? <Button variant="outline" size="sm" onClick={() => setQuery('')}>Clear search</Button> : <CreateFormDialog onCreate={openCreated} />} />
+        ) : (
+          <Table className="table-fixed">
+            <TableHeader><TableRow><TableHead className="px-3.5 sm:px-5">Form</TableHead><TableHead className="w-[104px] px-2.5 text-right sm:w-36 sm:px-5">Submissions</TableHead><TableHead className="hidden w-36 sm:table-cell">Created</TableHead><TableHead className="w-11 px-0 sm:w-16"><span className="sr-only">Open</span></TableHead></TableRow></TableHeader>
+            <TableBody>
+              {filtered.map((form) => (
+                <TableRow key={form.id}>
+                  <TableCell className="min-w-0 px-3.5 sm:px-5">
+                    <Link to={`/apps/${form.slug}`} className="flex min-w-0 items-center gap-3 rounded-sm">
+                      <FormIcon className="hidden size-9 sm:grid" />
+                      <div className="min-w-0">
+                        <p className="max-w-[180px] truncate font-medium sm:max-w-[360px]" title={form.name}>{form.name}</p>
+                        <p className="mt-0.5 max-w-[180px] truncate text-xs text-muted-foreground sm:max-w-[360px]" title={form.description || form.slug}>{form.description || form.slug}</p>
+                      </div>
+                    </Link>
+                  </TableCell>
+                  <TableCell className="px-2.5 text-right font-mono text-xs tabular-nums sm:px-5">{(form.submission_count ?? 0).toLocaleString()}</TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-muted-foreground sm:table-cell">{dateFormatter.format(form.created_at * 1000)}</TableCell>
+                  <TableCell className="px-1 text-center sm:px-3">
+                    <Button asChild variant="ghost" size="icon"><Link to={`/apps/${form.slug}`} aria-label={`Open ${form.name}`}><ArrowUpRight /></Link></Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {!loading && !error && filtered.length > 0 && <p className="border-t px-5 py-3 text-xs text-muted-foreground">{filtered.length.toLocaleString()} {filtered.length === 1 ? 'form' : 'forms'}</p>}
+      </Card>
     </Layout>
   );
 }

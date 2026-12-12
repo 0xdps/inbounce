@@ -1,8 +1,7 @@
+import type { RouteServices } from '../services.js';
 import { randomUUID } from 'crypto';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { authHook } from '../middleware/auth.js';
 import { invalidateSchemaCacheForApp } from '../../core/caches.js';
-import { appRepository, schemaRepository } from '../../repositories/index.js';
 import type { SchemaFieldRow } from '../../repositories/interfaces.js';
 
 const VALID_TYPES = new Set(['string', 'email', 'number', 'boolean', 'url', 'date']);
@@ -42,7 +41,8 @@ function validateFields(fields: unknown): string | null {
   return null;
 }
 
-export async function registerSchemaRoutes(server: FastifyInstance): Promise<void> {
+export function registerSchemaRoutes(server: FastifyInstance, services: RouteServices): void {
+  const { auth: { authHook }, appRepository, schemaRepository } = services;
   // GET /api/apps/:slug/schema
   server.get<{ Params: { slug: string } }>(
     '/api/apps/:slug/schema',

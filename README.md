@@ -58,9 +58,8 @@ The `slug` is a **public** form identifier (read-only in dashboard). The `api_ke
 ||----------|-------------------------------|
 || Backend  | Node.js 22 + Fastify 5 + TypeScript |
 || Frontend | React 18 + Vite 6 + Tailwind  |
-|| Database | SQLite (via sqlite-hub)       |
-|| Proxy    | Caddy                         |
-|| Deploy   | Docker + Railway              |
+|| Database | Cloudflare D1                 |
+|| Deploy   | Cloudflare Workers            |
 
 ---
 
@@ -183,6 +182,24 @@ docker compose up
 || `SQLITE_HUB_SERVICE_SECRET` | Service-to-service auth secret for sqlite-hub |
 
 Railway will build the Docker image and expose port `8080` automatically.
+
+## Deploying the app to Cloudflare Workers
+
+The `inbounce-app` Worker serves the dashboard through Workers Static Assets and handles API requests in the Workers runtime. It stores apps, form schemas, and submissions in Cloudflare D1. The landing page has its own deployment.
+
+Apply D1 migrations before deploying code that needs them. On the first deployment, pass a private JSON file containing `ADMIN_KEY` and `SESSION_SECRET` (at least 32 characters). Keeping the same session secret preserves session cookies on the same dashboard hostname.
+
+```sh
+npm ci
+npm --prefix services/backend ci
+npm --prefix services/frontend ci
+npx wrangler d1 migrations apply inbounce --remote
+npm run deploy:worker -- --secrets-file /path/to/inbounce-secrets.json
+```
+
+The dashboard runs at `manage.inbounce.app`. Forms post to `api.inbounce.app/submit` with a bearer API key. The landing page still uses its original waitlist URL. The Worker maps only that path to the dedicated waitlist form using the `WAITLIST_API_KEY` secret. If that form's key rotates, update the Worker secret as well.
+
+For local testing, put development credentials in an ignored `.dev.vars` file, run `npx wrangler d1 migrations apply inbounce --local`, and then run `npm run dev:worker`.
 
 ---
 

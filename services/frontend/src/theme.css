@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light;
+  --background: 240 33% 98%;
+  --foreground: 236 28% 15%;
+  --card: 0 0% 100%;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: 249 71% 53%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 246 65% 95%;
+  --secondary-foreground: 247 53% 38%;
+  --muted: 240 25% 96%;
+  --muted-foreground: 233 13% 41%;
+  --accent: 247 71% 96%;
+  --accent-foreground: 248 60% 42%;
+  --destructive: 352 66% 42%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 237 23% 90%;
+  --input: 235 19% 84%;
+  --ring: 249 71% 53%;
+  --signal: 161 70% 28%;
+  --signal-surface: 158 50% 93%;
+  --canvas: 247 68% 96%;
+  --code: 237 39% 15%;
+  --radius: 0.75rem;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+}

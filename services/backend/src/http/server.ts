@@ -5,6 +5,11 @@ import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
 import config from '../core/config.js';
+import logger from '../core/logger.js';
+import { initializeCacheResetTimer } from '../core/caches.js';
+import * as repositories from '../repositories/index.js';
+import { createAuth } from './middleware/auth.js';
+import type { RouteServices } from './services.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAppsRoutes } from './routes/apps.js';
 import { registerSchemaRoutes } from './routes/schema.js';
@@ -37,11 +42,23 @@ async function createServer(): Promise<FastifyInstance> {
 
   server.get('/health', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
 
-  await registerAuthRoutes(server);
-  await registerAppsRoutes(server);
-  await registerSchemaRoutes(server);
-  await registerSubmissionsRoutes(server);
-  await registerInboundRoutes(server);
+  const services: RouteServices = {
+    ...repositories,
+    auth: createAuth({
+      adminKey: config.adminKey,
+      sessionSecret: config.sessionSecret,
+      secure: config.isProduction(),
+    }),
+    logger,
+    cacheInbound: true,
+    debugInbound: config.debugInbound,
+  };
+  initializeCacheResetTimer(logger);
+  registerAuthRoutes(server, services);
+  registerAppsRoutes(server, services);
+  registerSchemaRoutes(server, services);
+  registerSubmissionsRoutes(server, services);
+  registerInboundRoutes(server, services);
 
   return server;
 }

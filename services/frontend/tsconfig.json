@@ -2,6 +2,8 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": { "@/*": ["./src/*"] },
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "rootDir": "./src",
     "outDir": "./dist",
