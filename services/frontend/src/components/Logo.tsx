@@ -1,12 +1,7 @@
-import { CornerDownRight } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 export function LogoMark({ size = 32 }: { size?: number }) {
-  return (
-    <span aria-hidden="true" className="inline-grid shrink-0 place-items-center rounded-[29%] bg-primary text-primary-foreground" style={{ width: size, height: size }}>
-      <CornerDownRight size={size * 0.65} strokeWidth={2.5} />
-    </span>
-  );
+  return <img src="/favicon.svg" alt="" aria-hidden="true" width={size} height={size} className="shrink-0" />;
 }
 
 export function LogoFull({ size = 32, className }: { size?: number; className?: string }) {
