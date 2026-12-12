@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { api } from './lib/api.js';
-import Login from './pages/Login.js';
-import Apps from './pages/Apps.js';
-import AppDetail from './pages/AppDetail.js';
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { api } from './lib/api';
+import Login from './pages/Login';
+import Apps from './pages/Apps';
+import AppDetail from './pages/AppDetail';
+import { Loading } from './components/Feedback';
 
 interface AuthContextType {
   authed: boolean | null;
@@ -35,9 +36,7 @@ function AuthProvider({ children }: { children: ReactNode }): ReactNode {
   return (
     <AuthContext.Provider value={{ authed, setAuthed, logout }}>
       {authed === null ? (
-        <div className="flex items-center justify-center h-full text-text-muted text-sm">
-          Loading…
-        </div>
+        <div className="grid min-h-screen place-items-center"><Loading label="Checking your session…" /></div>
       ) : (
         children
       )}
@@ -47,7 +46,8 @@ function AuthProvider({ children }: { children: ReactNode }): ReactNode {
 
 function ProtectedRoute({ children }: { children: ReactNode }): ReactNode {
   const { authed } = useAuth();
-  if (!authed) return <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (!authed) return <Navigate to="/login" state={{ from: location }} replace />;
   return children;
 }
 

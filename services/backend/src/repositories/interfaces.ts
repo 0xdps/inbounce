@@ -68,6 +68,8 @@ export interface DistributionOptions {
   after?: number | null;
 }
 
+export type UniqueFieldGroup = Array<{ field: string; value: string }>;
+
 // ---------------------------------------------------------------------------
 // Result types
 // ---------------------------------------------------------------------------
@@ -96,6 +98,7 @@ export interface DistributionRow {
 
 export interface IAppRepository {
   findAll(): Promise<App[]>;
+  findAllWithCounts?(): Promise<Array<App & { submission_count: number }>>;
   findBySlug(slug: string): Promise<App | null>;
   findByApiKey(apiKey: string): Promise<App | null>;
   create(app: App): Promise<void>;
@@ -121,7 +124,7 @@ export interface ISubmissionRepository {
   findById(slug: string, id: string): Promise<SubmissionRow | null>;
   findByIdempotencyKey(slug: string, key: string): Promise<SubmissionRow | null>;
   list(slug: string, opts: ListOptions): Promise<{ data: SubmissionRow[]; total: number }>;
-  insert(slug: string, row: SubmissionRow): Promise<void>;
+  insert(slug: string, row: SubmissionRow, uniqueGroups?: UniqueFieldGroup[]): Promise<string | null | void>;
   delete(slug: string, id: string): Promise<void>;
   deleteAll(slug: string): Promise<void>;
   stats(slug: string): Promise<SubmissionStats>;

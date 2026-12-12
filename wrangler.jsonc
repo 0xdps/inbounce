@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "inbounce-app",
+  "main": "services/worker/index.mjs",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "manage.inbounce.app", "custom_domain": true },
+    { "pattern": "api.inbounce.app", "custom_domain": true }
+  ],
+  "vars": {
+    "WAITLIST_PATH": "/s/3e44feaf5183991630cb4170c78fa686be2e89e49dbf2e3e14405e23444286de"
+  },
+  "secrets": {
+    "required": ["ADMIN_KEY", "SESSION_SECRET"]
+  },
+  "assets": {
+    "directory": "./services/frontend/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "inbounce",
+      "database_id": "9c4ac5fe-ba1a-4b2d-86d0-0f00a4f2512f",
+      "migrations_dir": "./services/worker/migrations"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "API_LIMIT",
+      "namespace_id": "890204101",
+      "simple": { "limit": 200, "period": 60 }
+    },
+    {
+      "name": "SUBMIT_LIMIT",
+      "namespace_id": "890204102",
+      "simple": { "limit": 30, "period": 60 }
+    }
+  ]
+}

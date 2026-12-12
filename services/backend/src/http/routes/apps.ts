@@ -1,10 +1,8 @@
+import type { RouteServices } from '../services.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { randomUUID, randomBytes } from 'crypto';
-import logger from '../../core/logger.js';
-import { authHook } from '../middleware/auth.js';
 import { createUniqueSlug } from '../../core/slug.js';
 import { invalidateSchemaCacheForApp, invalidateAppMetadataCacheForApp } from '../../core/caches.js';
-import { appRepository, tableManager } from '../../repositories/index.js';
 import type { App } from '../../repositories/interfaces.js';
 
 interface AppResponse extends Omit<App, 'allowed_origins'> {
@@ -25,9 +23,15 @@ function parseApp(app: App): Omit<AppResponse, 'submission_count'> {
   };
 }
 
-export async function registerAppsRoutes(server: FastifyInstance): Promise<void> {
+export function registerAppsRoutes(server: FastifyInstance, services: RouteServices): void {
+  const { auth: { authHook }, appRepository, tableManager, logger } = services;
   // GET /api/apps
   server.get('/api/apps', { preHandler: [authHook] }, async () => {
+    if (appRepository.findAllWithCounts) {
+      return (await appRepository.findAllWithCounts()).map((app) => ({
+        ...parseApp(app), submission_count: app.submission_count,
+      }));
+    }
     const apps = await appRepository.findAll();
     const result = await Promise.all(
       apps.map(async (app) => ({
@@ -72,7 +76,7 @@ export async function registerAppsRoutes(server: FastifyInstance): Promise<void>
       });
 
       // Create per-app tables
-      await tableManager.ensureAppTables(slug);
+      await tableManager?.ensureAppTables(slug);
 
       logger.info({ appId: id, slug }, 'App created');
       return reply.status(201).send({
@@ -141,7 +145,7 @@ export async function registerAppsRoutes(server: FastifyInstance): Promise<void>
       const app = await appRepository.findBySlug((request.params as any).slug);
       if (!app) return reply.status(404).send({ error: 'App not found' });
 
-      await tableManager.dropAppTables(app.slug);
+      await tableManager?.dropAppTables(app.slug);
       await appRepository.delete(app.id);
 
       invalidateSchemaCacheForApp(app.slug);

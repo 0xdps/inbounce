@@ -9,11 +9,20 @@
     "backend:dev": "npm --prefix services/backend run dev",
     "frontend:dev": "npm --prefix services/frontend run dev",
     "build": "npm --prefix services/backend run build && npm --prefix services/frontend run build",
-    "type-check": "npm --prefix services/backend run type-check"
+    "type-check": "npm --prefix services/backend run type-check",
+    "build:worker": "npm --prefix services/frontend run build",
+    "dev:worker": "npm run build:worker && wrangler dev",
+    "deploy:worker": "npm run build:worker && wrangler deploy"
   },
   "author": "Devendra Pratap <dps.manit@gmail.com>",
   "license": "ISC",
   "engines": {
     "node": ">=22.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.0"
+  },
+  "dependencies": {
+    "hono": "4.13.23"
   }
 }

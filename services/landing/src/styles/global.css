@@ -1,0 +1,44 @@
+@import '../../../frontend/src/theme.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * { @apply border-border; }
+  html { @apply scroll-smooth; }
+  body { @apply bg-card font-sans text-sm text-foreground antialiased; }
+  ::selection { @apply bg-secondary text-secondary-foreground; }
+  :focus-visible { @apply outline outline-2 outline-offset-4 outline-ring; }
+}
+
+@layer components {
+  .site-wrap { @apply mx-auto w-full max-w-[1248px] px-5 sm:px-8 lg:px-11; }
+  .display-title { @apply font-display font-semibold leading-[0.98] tracking-[-0.065em]; }
+  .section-title { @apply font-display text-[2.2rem] font-semibold leading-[1.02] tracking-[-0.055em] sm:text-5xl; }
+  .preview-grid {
+    background-color: hsl(var(--canvas));
+    background-image: radial-gradient(hsl(var(--primary) / .24) 0.8px, transparent .8px);
+    background-size: 17px 17px;
+  }
+  .hero-aura {
+    background: radial-gradient(ellipse 55% 50% at 64% 0%, hsl(var(--canvas)) 0%, transparent 100%);
+  }
+  .flow-line {
+    background: repeating-linear-gradient(to bottom, hsl(var(--primary) / .58) 0px, hsl(var(--primary) / .58) 4px, transparent 4px, transparent 8px);
+  }
+  .code-pane {
+    background-image: linear-gradient(120deg, hsl(var(--code)), hsl(245 39% 23%));
+  }
+  .preview-arrival { animation: receipt-arrival 280ms ease-out both; }
+}
+
+@keyframes receipt-arrival {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

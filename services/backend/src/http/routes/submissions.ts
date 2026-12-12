@@ -1,6 +1,5 @@
+import type { RouteServices } from '../services.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { authHook } from '../middleware/auth.js';
-import { appRepository, submissionRepository } from '../../repositories/index.js';
 
 interface Distribution {
   field: string;
@@ -24,7 +23,8 @@ interface SubmissionsResponse {
   limit: number;
 }
 
-export async function registerSubmissionsRoutes(server: FastifyInstance): Promise<void> {
+export function registerSubmissionsRoutes(server: FastifyInstance, services: RouteServices): void {
+  const { auth: { authHook }, appRepository, submissionRepository } = services;
   // GET /api/apps/:slug/submissions/stats
   server.get<{ Params: { slug: string } }>(
     '/api/apps/:slug/submissions/stats',

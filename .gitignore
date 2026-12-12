@@ -9,6 +9,8 @@ services/frontend/node_modules/
 # Build output
 services/backend/dist/
 services/frontend/dist/
+services/landing/dist/
+services/landing/.astro/
 
 # Environment
 .env
@@ -132,6 +134,9 @@ out
 
 # Serverless directories
 .serverless/
+.wrangler/
+.dev.vars
+.dev.vars.*
 
 # FuseBox cache
 .fusebox/
