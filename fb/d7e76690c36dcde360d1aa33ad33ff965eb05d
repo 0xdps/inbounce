@@ -1,0 +1,34 @@
+services/backend/src/http/routes/inbound.ts
+  s_791db0e769c297::t_8d5f3bebe358be 54-63,66-67,163,165-170
+  s_791db0e769c297::t_c47d9e7e7ef15e 51-53,162,164
+  s_791db0e769c297::t_3670c203d8ef97 171
+wrangler.jsonc
+  s_791db0e769c297::t_c47d9e7e7ef15e 13
+README.md
+  s_791db0e769c297::t_8d5f3bebe358be 17,26
+  s_791db0e769c297::t_c47d9e7e7ef15e 35
+  s_791db0e769c297::t_ea4d66fa5f07ce 13,44,103,108,200
+services/worker/index.mjs
+  s_791db0e769c297::t_8d5f3bebe358be 15,101,119,123,165-166
+  s_791db0e769c297::t_c47d9e7e7ef15e 16,164,167
+services/frontend/src/pages/AppSettings.tsx
+  s_791db0e769c297::t_8d5f3bebe358be 13,16-17,98
+services/frontend/src/pages/Login.tsx
+  s_791db0e769c297::t_ea4d66fa5f07ce 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fbd7e76690c36dcde360d1aa33ad33ff965eb05d",
+  "prompts": {},
+  "sessions": {
+    "s_791db0e769c297": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d546a97a-5f0d-442f-a812-b3277e1bcae9",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
