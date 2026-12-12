@@ -10,6 +10,7 @@
     { "pattern": "api.inbounce.app", "custom_domain": true }
   ],
   "vars": {
+    "WAITLIST_SLUG": "landing-waitlist-595e5a",
     "WAITLIST_PATH": "/s/3e44feaf5183991630cb4170c78fa686be2e89e49dbf2e3e14405e23444286de"
   },
   "secrets": {

@@ -10,11 +10,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { api, type FormApp, type SchemaField } from '../lib/api';
 import { parseOrigins } from '../lib/utils';
 
-function endpoint() {
+function endpoint(slug: string) {
   const { origin, hostname } = window.location;
   return hostname === 'manage.inbounce.app' || hostname === 'www.inbounce.app'
-    ? 'https://api.inbounce.app/submit'
-    : `${origin}/api/submit`;
+    ? `https://api.inbounce.app/submit/${slug}`
+    : `${origin}/api/submit/${slug}`;
 }
 
 function createExamples(url: string, apiKey: string, fields: SchemaField[]) {
@@ -95,7 +95,7 @@ export default function AppSettings({ app, schema, onChange }: { app: FormApp; s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState<'rotate' | 'delete' | null>(null);
-  const url = endpoint();
+  const url = endpoint(app.slug);
   const examples = createExamples(url, showKey ? app.api_key : 'YOUR_FORM_API_KEY', schema);
 
   async function save(event: FormEvent<HTMLFormElement>) {
