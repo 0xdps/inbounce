@@ -48,18 +48,23 @@ export function registerInboundRoutes(server: FastifyInstance, services: RouteSe
   const { appRepository, schemaRepository, submissionRepository, tableManager, logger, debugInbound,
     cacheInbound, atomicSubmissionChecks, background } = services;
   // Handle CORS preflight for the public endpoint
-  server.options('/api/submit', async (_request, reply) => {
-    const origin = _request.headers.origin;
-    reply.header('Access-Control-Allow-Origin', origin || '*');
-    reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    reply.header('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key, Authorization');
-    reply.header('Access-Control-Max-Age', '86400');
-    return reply.status(204).send();
-  });
+  // The form slug is part of the path (/api/submit/:slug) so it is clear which form a request targets.
+  // The API key still authenticates, and the slug must match the form it belongs to.
+  const SUBMIT_PATHS = ['/api/submit/:slug'];
+  for (const path of SUBMIT_PATHS) {
+    server.options(path, async (_request, reply) => {
+      const origin = _request.headers.origin;
+      reply.header('Access-Control-Allow-Origin', origin || '*');
+      reply.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      reply.header('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key, Authorization');
+      reply.header('Access-Control-Max-Age', '86400');
+      return reply.status(204).send();
+    });
+  }
 
   // POST /api/submit — public inbound submission endpoint (requires api_key in Authorization header)
-  server.post<{ Body: Record<string, unknown> }>(
-    '/api/submit',
+  for (const path of SUBMIT_PATHS) server.post<{ Body: Record<string, unknown> }>(
+    path,
     {
       config: {
         rateLimit: {
@@ -153,6 +158,16 @@ export function registerInboundRoutes(server: FastifyInstance, services: RouteSe
         }
 
         const slug = appMetadata.slug;
+
+        // Path slug must match the form the API key belongs to
+        const pathSlug = (request.params as { slug?: string } | undefined)?.slug;
+        if (pathSlug !== slug) {
+          if (debugInbound) {
+            logger.warn({ pathSlug }, 'Inbound: path slug does not match API key');
+            return reply.status(404).send({ ok: false, error: 'Form not found' });
+          }
+          return reply.status(200).send({ ok: true });
+        }
 
         // Per-app CORS origin check — silently ok (don't expose origin config)
         if (appMetadata.allowed_origins.length > 0 && origin && !appMetadata.allowed_origins.includes(origin)) {

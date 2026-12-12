@@ -10,11 +10,11 @@ Define a schema, get a public slug, start receiving submissions in minutes. Work
 
 1. **Create an app** in the dashboard → receive a unique `slug` and `api_key`
 2. **Define a schema** — fields, types, required/unique constraints
-3. **Submit data** — `POST /api/submit` (local) or `POST https://api.<domain>/submit` (prod) with API key
+3. **Submit data** — `POST /api/submit/<form-slug>` (local) or `POST https://api.<domain>/submit/<form-slug>` (prod) with API key
 
 **Local development:**
 ```bash
-POST http://localhost:1355/api/submit
+POST http://localhost:1355/api/submit/<form-slug>
 Authorization: Bearer <your-api-key>
 Content-Type: application/json
 
@@ -23,7 +23,7 @@ Content-Type: application/json
 
 **Production:**
 ```bash
-curl -X POST 'https://api.inbounce.app/submit' \
+curl -X POST 'https://api.inbounce.app/submit/<form-slug>' \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer <your-api-key>' \
   -d '{
@@ -32,7 +32,7 @@ curl -X POST 'https://api.inbounce.app/submit' \
   }'
 ```
 
-The `slug` is a **public** form identifier (read-only in dashboard). The `api_key` is used for authentication. Submissions are rate-limited to 30 req/min per IP per API key.
+The `slug` is a **public** form identifier (read-only in dashboard). It is required in the path (`/submit/<form-slug>`) so each request names its target form; it must match the form the API key belongs to. The `api_key` is used for authentication. Submissions are rate-limited to 30 req/min per IP per API key.
 
 ---
 
@@ -41,7 +41,7 @@ The `slug` is a **public** form identifier (read-only in dashboard). The `api_ke
 **Note:** HTML forms cannot set Authorization headers, so you'll need JavaScript for production use. For local testing:
 
 ```html
-<form action="http://localhost:1355/api/submit" method="POST">
+<form action="http://localhost:1355/api/submit/<form-slug>" method="POST">
   <input type="text"  name="name"  required />
   <input type="email" name="email" required />
   <!-- honeypot — leave empty, bots fill it, we discard silently -->
@@ -100,12 +100,12 @@ Rate limiting uses **`ip:api_key`** combination:
 **Local Development:**
 - Admin Dashboard: `http://localhost:1355/`
 - Backend API: `http://localhost:1355/api/*`
-- Public Submit: `http://localhost:1355/api/submit`
+- Public Submit: `http://localhost:1355/api/submit/<form-slug>`
 
 **Production:**
 - Admin Dashboard: `https://manage.inbounce.app/` (or `www.inbounce.app`)
 - Backend API: `https://manage.inbounce.app/api/*` (for admin operations)
-- Public Submit: `https://api.inbounce.app/submit` (dedicated subdomain for public submissions)
+- Public Submit: `https://api.inbounce.app/submit/<form-slug>` (dedicated subdomain for public submissions)
 
 The frontend automatically detects the environment and shows the correct endpoint in the embed snippets.
 
@@ -197,7 +197,7 @@ npx wrangler d1 migrations apply inbounce --remote
 npm run deploy:worker -- --secrets-file /path/to/inbounce-secrets.json
 ```
 
-The dashboard runs at `manage.inbounce.app`. Forms post to `api.inbounce.app/submit` with a bearer API key. The landing page still uses its original waitlist URL. The Worker maps only that path to the dedicated waitlist form using the `WAITLIST_API_KEY` secret. If that form's key rotates, update the Worker secret as well.
+The dashboard runs at `manage.inbounce.app`. Forms post to `api.inbounce.app/submit/<form-slug>` with a bearer API key. The landing page still uses its original waitlist URL. The Worker maps only that path to the dedicated waitlist form (`WAITLIST_SLUG`) using the `WAITLIST_API_KEY` secret. If that form's key rotates, update the Worker secret as well.
 
 For local testing, put development credentials in an ignored `.dev.vars` file, run `npx wrangler d1 migrations apply inbounce --local`, and then run `npm run dev:worker`.
 

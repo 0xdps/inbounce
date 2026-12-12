@@ -12,6 +12,8 @@ import { registerSubmissionsRoutes } from '../backend/src/http/routes/submission
 import { checkLoginLimit, createRepositories } from './repositories.mjs';
 
 const SUBMIT = '/api/submit';
+const SUBMIT_PREFIX = '/api/submit/';
+const isSubmitPath = (path) => path.startsWith(SUBMIT_PREFIX);
 const LOGIN = '/api/auth/login';
 
 // The shared route handlers use this subset of Fastify's request and reply API.
@@ -96,7 +98,7 @@ function createApi(env, context) {
     c.set('clientIp', ip);
 
     const limit = await env.API_LIMIT.limit({ key: `inbounce:${ip}` });
-    if (c.req.method === 'POST' && c.req.path === SUBMIT) {
+    if (c.req.method === 'POST' && isSubmitPath(c.req.path)) {
       if (!limit.success) return submitResponse(c, { ok: true });
       const key = createHash('sha256').update(c.req.header('Authorization') || '').digest('hex');
       const submissionLimit = await env.SUBMIT_LIMIT.limit({ key: `inbounce:${ip}:${key}` });
@@ -114,11 +116,11 @@ function createApi(env, context) {
     }
     await next();
   });
-  app.use(SUBMIT, async (c, next) => {
+  app.use(`${SUBMIT}/*`, async (c, next) => {
     if (c.req.header('Origin')) c.header('Vary', 'Origin', { append: true });
     await next();
   });
-  app.use(SUBMIT, bodyLimit({
+  app.use(`${SUBMIT}/*`, bodyLimit({
     maxSize: 16 * 1024,
     onError: (c) => env.DEBUG_INBOUND === '1'
       ? submitResponse(c, { ok: false, error: 'Body too large' }, 413)
@@ -159,8 +161,10 @@ export default {
     const url = new URL(request.url);
     const isPublicApi = url.hostname === 'api.inbounce.app';
     const isLegacyWaitlist = env.WAITLIST_PATH && url.pathname === env.WAITLIST_PATH;
-    if (url.pathname === '/submit' || isLegacyWaitlist) {
-      url.pathname = SUBMIT;
+    if (url.pathname.startsWith('/submit/')) {
+      url.pathname = `/api${url.pathname}`;
+    } else if (isLegacyWaitlist) {
+      url.pathname = `${SUBMIT_PREFIX}${env.WAITLIST_SLUG}`;
     }
     if (
       !isPublicApi &&

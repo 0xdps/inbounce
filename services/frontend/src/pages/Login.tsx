@@ -71,7 +71,7 @@ export default function Login() {
           <div className="mt-9 space-y-2">
             <Card className="flex items-center gap-3 p-3.5">
               <span className="grid size-9 place-items-center rounded-md bg-secondary text-primary"><Braces className="size-4" /></span>
-              <span className="font-mono text-xs font-medium"><span className="text-primary">POST</span> /submit</span>
+              <span className="font-mono text-xs font-medium"><span className="text-primary">POST</span> /submit/{'<slug>'}</span>
               <span className="ml-auto flex items-center gap-1.5 rounded-full bg-signal-surface px-2.5 py-1 font-mono text-[11px] text-signal"><Check className="size-3.5" /> Validated</span>
             </Card>
             <div className="ml-8 h-6 border-l-2 border-dashed border-primary/35" />
